@@ -1,0 +1,70 @@
+"""Daily email scheduler. Runs as its own container: python -m app.scheduler
+
+Every few minutes it checks each user who opted in. When the user's local time
+has reached their chosen hour and they haven't had today's email, it is sent.
+`last_email_date` is updated only after a successful send, so a scheduler
+restart or SMTP outage never skips or duplicates a day.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import signal
+import sys
+from zoneinfo import ZoneInfo
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+from sqlalchemy import select
+
+from .config import get_settings
+from .db import SessionLocal
+from .emailer import send_recap, smtp_configured
+from .models import User
+from .startup import init_db
+
+log = logging.getLogger("finance_tracker.scheduler")
+
+
+def run_once(now_utc: dt.datetime | None = None) -> int:
+    if not smtp_configured():
+        log.warning("SMTP not configured; skipping daily emails")
+        return 0
+    now_utc = now_utc or dt.datetime.now(dt.UTC)
+    sent = 0
+    with SessionLocal() as db:
+        for user in db.scalars(select(User).where(User.is_active.is_(True))):
+            if not user.daily_email:
+                continue
+            try:
+                local = now_utc.astimezone(ZoneInfo(user.timezone or "UTC"))
+            except Exception:  # noqa: BLE001
+                local = now_utc
+            today = local.date()
+            if local.hour < user.email_hour or user.last_email_date == today:
+                continue
+            try:
+                send_recap(db, user, today)
+                user.last_email_date = today
+                db.commit()
+                sent += 1
+                log.info("Sent daily recap to user id=%s", user.id)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.exception("Failed to send daily recap to user id=%s", user.id)
+    return sent
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    init_db()
+    interval = get_settings().email_check_interval_minutes
+    sched = BlockingScheduler(timezone="UTC")
+    sched.add_job(run_once, "interval", minutes=interval, next_run_time=dt.datetime.now(dt.UTC),
+                  max_instances=1, coalesce=True)
+    signal.signal(signal.SIGTERM, lambda *_: (sched.shutdown(wait=False), sys.exit(0)))
+    log.info("Scheduler started; checking every %s minutes", interval)
+    sched.start()
+
+
+if __name__ == "__main__":
+    main()

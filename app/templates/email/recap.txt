@@ -1,0 +1,28 @@
+{{ app_name }}: daily budget recap for {{ today.strftime('%A, %B %d, %Y') }}
+
+Hi {{ user.display_name }},
+
+AVAILABLE TO SPEND: {{ period.available_to_spend | money }}
+That's about {{ period.daily_allowance | money }} a day for the {{ period.days_left }} day(s) left in this pay period ({{ period.start.strftime('%b %d') }} to {{ period.end.strftime('%b %d') }}).
+
+This pay period
+  Income:         {{ period.income_total | money }}
+  Bills:          {{ period.bills_total | money }}
+  Debt payments:  {{ period.debts_total | money }}
+  Savings:        {{ period.savings_total | money }}
+  Spent so far:   {{ period.spent | money }}
+  Spent yesterday: {{ yesterday_spent | money }}
+{% if period.is_shortfall %}
+WARNING: bills, debts and savings exceed income this period by {{ (-period.spendable) | money }}.
+{% endif %}
+Envelopes
+{% for c in period.categories %}  {{ c.name }}: {{ c.remaining | money }} left of {{ c.allocated | money }}
+{% else %}  (no categories set up)
+{% endfor %}
+Due in the next 7 days
+{% for i in upcoming %}  {{ i.date.strftime('%a %b %d') }}  {{ i.name }}  {{ i.amount | money }}{% if i.note %} ({{ i.note }}){% endif %}
+{% else %}  Nothing due.
+{% endfor %}
+Open {{ app_name }}: {{ base_url }}/
+
+You get this email because daily recaps are turned on in your account settings.

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="period-head">
+  <h1>Users</h1>
+  {% if user.can('users.create') %}<a class="btn primary" href="/admin/users/new">Add user</a>{% endif %}
+</div>
+<section class="card scroll">
+<table>
+  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>2FA</th><th>Sessions</th><th>Last sign-in (UTC)</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+    <tr>
+      <td>{{ u.display_name }}{% if u.id == user.id %} <span class="tag">you</span>{% endif %}</td>
+      <td>{{ u.email }}</td>
+      <td>{{ u.role.name }}</td>
+      <td>{% if not u.is_active %}<span class="tag bad">Disabled</span>{% elif u.locked_until and u.locked_until > now_utc %}<span class="tag warn">Locked</span>{% else %}Active{% endif %}{% if u.must_change_password %} <span class="tag">must change password</span>{% endif %}</td>
+      <td>{{ 'On' if u.totp_enabled else 'Off' }}</td>
+      <td>{{ session_counts.get(u.id, 0) }}</td>
+      <td>{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'Never' }}</td>
+      <td><a href="/admin/users/{{ u.id }}">{{ 'Manage' if u.id in manageable else 'View' }}</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

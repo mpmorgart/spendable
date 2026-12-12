@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block mainclass %}auth{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ app_name() }}</h1>
+  <form method="post" action="/login" autocomplete="on">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Email <input type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="username" maxlength="254"></label>
+    <label>Password <input type="password" name="password" required autocomplete="current-password" maxlength="256"></label>
+    <button type="submit" class="btn primary">Sign in</button>
+  </form>
+</div>
+{% endblock %}

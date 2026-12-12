@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><body style="margin:0;padding:0;background:#f4f5f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d2433;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 0;"><tr><td align="center">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:10px;padding:28px;">
+  <tr><td>
+    <p style="margin:0 0 4px;color:#667085;font-size:13px;">{{ today.strftime('%A, %B %d, %Y') }}</p>
+    <h1 style="margin:0 0 20px;font-size:20px;">Hi {{ user.display_name }}, here's your budget</h1>
+    <div style="background:{{ '#fdecec' if period.available_to_spend < 0 else '#e8f5ee' }};border-radius:8px;padding:18px;text-align:center;">
+      <div style="font-size:13px;color:#4a5568;text-transform:uppercase;letter-spacing:.05em;">Available to spend</div>
+      <div style="font-size:34px;font-weight:700;color:{{ '#b42318' if period.available_to_spend < 0 else '#146c43' }};">{{ period.available_to_spend | money }}</div>
+      <div style="font-size:14px;color:#4a5568;">About {{ period.daily_allowance | money }}/day · {{ period.days_left }} day(s) left until {{ period.end.strftime('%b %d') }}</div>
+    </div>
+    {% if period.is_shortfall %}
+    <p style="background:#fdecec;color:#b42318;padding:10px;border-radius:6px;">Bills, debts and savings exceed income this period by {{ (-period.spendable) | money }}.</p>
+    {% endif %}
+    <h2 style="font-size:15px;margin:24px 0 8px;">This pay period</h2>
+    <table width="100%" style="font-size:14px;border-collapse:collapse;">
+      <tr><td>Income</td><td align="right">{{ period.income_total | money }}</td></tr>
+      <tr><td>Bills</td><td align="right">{{ period.bills_total | money }}</td></tr>
+      <tr><td>Debt payments</td><td align="right">{{ period.debts_total | money }}</td></tr>
+      <tr><td>Savings</td><td align="right">{{ period.savings_total | money }}</td></tr>
+      <tr><td>Spent so far</td><td align="right">{{ period.spent | money }}</td></tr>
+      <tr><td style="color:#667085;">Spent yesterday</td><td align="right" style="color:#667085;">{{ yesterday_spent | money }}</td></tr>
+    </table>
+    {% if period.categories %}
+    <h2 style="font-size:15px;margin:24px 0 8px;">Envelopes</h2>
+    <table width="100%" style="font-size:14px;border-collapse:collapse;">
+      {% for c in period.categories %}
+      <tr><td style="padding:3px 0;">{{ c.name }}</td><td align="right" style="color:{{ '#b42318' if c.remaining < 0 else '#1d2433' }};">{{ c.remaining | money }} left</td><td align="right" style="color:#667085;">of {{ c.allocated | money }}</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    <h2 style="font-size:15px;margin:24px 0 8px;">Due in the next 7 days</h2>
+    {% if upcoming %}
+    <table width="100%" style="font-size:14px;border-collapse:collapse;">
+      {% for i in upcoming %}
+      <tr><td style="padding:3px 0;">{{ i.date.strftime('%a %b %d') }}</td><td>{{ i.name }}{% if i.note %} <span style="color:#667085;">({{ i.note }})</span>{% endif %}</td><td align="right">{{ i.amount | money }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p style="font-size:14px;color:#667085;">Nothing due.</p>{% endif %}
+    <p style="margin-top:28px;"><a href="{{ base_url }}/" style="background:#2b59c3;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px;">Open {{ app_name }}</a></p>
+    <p style="font-size:12px;color:#98a2b3;margin-top:24px;">You get this email because daily recaps are on in your account settings.</p>
+  </td></tr>
+</table>
+</td></tr></table>
+</body></html>

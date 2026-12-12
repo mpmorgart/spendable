@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<h1>Account</h1>
+<div class="grid2">
+<section class="card">
+  <h2>Profile and daily email</h2>
+  <form method="post" action="/account/profile">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Name <input type="text" name="display_name" value="{{ user.display_name }}" required maxlength="100"></label>
+    <label>Email <input type="email" value="{{ user.email }}" disabled></label>
+    <label>Time zone
+      <select name="timezone">
+        {% for tz in timezones %}<option value="{{ tz }}" {% if tz == user.timezone %}selected{% endif %}>{{ tz }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="daily_email" {% if user.daily_email %}checked{% endif %}> Send me a daily budget recap email</label>
+    <label>Send at (hour, your time zone)
+      <select name="email_hour">
+        {% for h in range(24) %}<option value="{{ h }}" {% if h == user.email_hour %}selected{% endif %}>{{ '%02d' % h }}:00</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn primary">Save</button>
+  </form>
+  <form method="post" action="/account/email/test" class="mt">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn">Send me today's recap now</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Security</h2>
+  <p><a class="btn" href="/account/password">Change password</a></p>
+  <h3>Two-factor authentication</h3>
+  {% if user.totp_enabled %}
+    <p class="ok-text">On</p>
+    {% if not require_2fa %}
+    <form method="post" action="/account/2fa/disable">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Confirm with your password <input type="password" name="password" required autocomplete="current-password"></label>
+      <button type="submit" class="btn danger">Turn off 2FA</button>
+    </form>
+    {% endif %}
+  {% else %}
+    <p class="warn-text">Off</p>
+    <p><a class="btn primary" href="/account/2fa">Set up two-factor authentication</a></p>
+  {% endif %}
+  <p class="muted">Role: {{ user.role.name }}</p>
+</section>
+</div>
+
+<section class="card">
+  <h2>Active sessions</h2>
+  <table>
+    <thead><tr><th>Signed in</th><th>Last active (UTC)</th><th>IP</th><th>Device</th><th></th></tr></thead>
+    <tbody>
+    {% for s in sessions %}
+      <tr>
+        <td>{{ s.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>{{ s.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>{{ s.ip }}</td>
+        <td class="truncate">{{ s.user_agent }}</td>
+        <td>{% if s.token_hash == current_hash %}<span class="tag">This device</span>{% else %}
+          <form method="post" action="/account/sessions/{{ s.id }}/revoke" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn small">Sign out</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/account/sessions/revoke-others" class="mt">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn">Sign out all other sessions</button>
+  </form>
+</section>
+
+<div class="grid2">
+{% if user.can('finance.share') %}
+<section class="card">
+  <h2>People with access to my finances</h2>
+  {% if shares %}
+  <table>
+    <thead><tr><th>User</th><th>Access</th><th></th></tr></thead>
+    <tbody>
+    {% for s in shares %}
+      <tr><td>{{ s.grantee.display_name }}<br><span class="muted">{{ s.grantee.email }}</span></td><td>{{ 'Can edit' if s.level == 'edit' else 'View only' }}</td>
+        <td><form method="post" action="/account/shares/{{ s.id }}/revoke" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn small danger">Remove</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nobody else can see your finances.</p>{% endif %}
+  <form method="post" action="/account/shares" class="row mt">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="email" name="email" placeholder="User's email" required>
+    <select name="level"><option value="view">View only</option><option value="edit">Can edit</option></select>
+    <button class="btn primary">Share</button>
+  </form>
+</section>
+{% endif %}
+{% if shared_ledgers %}
+<section class="card">
+  <h2>Finances shared with me</h2>
+  <table>
+    <tbody>
+    {% for s in shared_ledgers %}
+      <tr><td>{{ s.owner.display_name }}</td><td>{{ 'Can edit' if s.level == 'edit' else 'View only' }}</td>
+        <td><form method="post" action="/account/shares/{{ s.id }}/revoke" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn small">Leave</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+</div>
+{% endblock %}

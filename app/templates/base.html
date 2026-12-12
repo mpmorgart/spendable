@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}{% endblock %}{% if self.title() %} · {% endif %}{{ app_name() }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if user %}
+<header class="topbar">
+  <a class="brand" href="/">{{ app_name() }}</a>
+  <nav class="mainnav">
+    {% if user.can('finance.read') %}
+    <a href="/">Dashboard</a>
+    <a href="/plan">Plan</a>
+    <a href="/transactions">Expenses</a>
+    <a href="/paychecks">Paychecks</a>
+    <a href="/bills">Bills</a>
+    <a href="/debts">Debts</a>
+    <a href="/categories">Categories</a>
+    {% endif %}
+    {% if user.can('users.read') or user.can('roles.manage') or user.can('audit.read') or user.can('system.manage') %}
+    <span class="sep"></span>
+    {% if user.can('users.read') %}<a href="/admin/users">Users</a>{% endif %}
+    {% if user.can('roles.manage') %}<a href="/admin/roles">Roles</a>{% endif %}
+    {% if user.can('audit.read') %}<a href="/admin/audit">Audit</a>{% endif %}
+    {% if user.can('system.manage') %}<a href="/admin/system">System</a>{% endif %}
+    {% endif %}
+  </nav>
+  <div class="usermenu">
+    {% if shared_ledgers %}
+    <form method="post" action="/ledger/switch" class="ledger-switch">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="owner_id" class="sr-only">Viewing</label>
+      <select name="owner_id" id="owner_id">
+        <option value="0">My finances</option>
+        {% for s in shared_ledgers %}
+        <option value="{{ s.owner_id }}" {% if ledger and ledger.owner_id == s.owner_id %}selected{% endif %}>{{ s.owner.display_name }} ({{ s.level }})</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn small">Switch</button>
+    </form>
+    {% endif %}
+    <a href="/account">{{ user.display_name }}</a>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="linkbtn">Sign out</button>
+    </form>
+  </div>
+</header>
+{% if ledger and not ledger.is_own %}
+<div class="banner">You are viewing <strong>{{ ledger.owner.display_name }}</strong>'s finances{% if not ledger.can_write %} (read only){% endif %}.</div>
+{% endif %}
+{% endif %}
+<main class="{% block mainclass %}container{% endblock %}">
+  {% if flash %}<div class="flash {{ flash.kind }}" role="status">{{ flash.msg }}</div>{% endif %}
+  {% if errors %}<div class="flash error" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

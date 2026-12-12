@@ -1,0 +1,63 @@
+# Finance Tracker. Copy .env.example to .env, fill it in, then: docker compose up -d
+x-app: &app
+  image: ${FT_IMAGE:-finance-tracker:latest}
+  build: .
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    FT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-financetracker}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-financetracker}
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-financetracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-financetracker}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [backend]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    <<: *app
+    ports:
+      # Bound to localhost by default: put a TLS reverse proxy in front.
+      # Set FT_BIND=0.0.0.0 in .env only if you understand the risk.
+      - "${FT_BIND:-127.0.0.1}:${FT_PORT:-8000}:8000"
+    networks: [backend, frontend]
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "app.scheduler"]
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [backend, frontend]
+
+volumes:
+  db-data:
+
+networks:
+  backend:
+    internal: true   # the database has no route to the outside world
+  frontend:

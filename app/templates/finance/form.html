@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if obj else 'Add' }} {{ spec.singular | lower }}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ 'Edit' if obj else 'Add' }} {{ spec.singular | lower }}</h1>
+  <form method="post" action="/{{ spec.key }}/{{ (obj.id ~ '/edit') if obj else 'new' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for f in spec.fields %}
+      {% set v = values.get(f.name) %}
+      {% if f.kind == 'bool' %}
+        <label class="check"><input type="checkbox" name="{{ f.name }}" {% if v in (True, 'on') %}checked{% endif %}> {{ f.label }}</label>
+      {% elif f.kind == 'select' %}
+        <label>{{ f.label }}
+          <select name="{{ f.name }}">{% for k, label in f.options.items() %}<option value="{{ k }}" {% if k == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        </label>
+      {% elif f.kind == 'category' %}
+        <label>{{ f.label }}
+          <select name="{{ f.name }}"><option value="">Uncategorized</option>
+            {% for c in categories %}<option value="{{ c.id }}" {% if c.id|string == v|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select>
+        </label>
+      {% elif f.kind == 'textarea' %}
+        <label>{{ f.label }} <textarea name="{{ f.name }}" maxlength="1000" rows="3">{{ v or '' }}</textarea></label>
+      {% elif f.kind == 'date' %}
+        <label>{{ f.label }} <input type="date" name="{{ f.name }}" value="{{ v.isoformat() if v and v.isoformat is defined else (v or '') }}" {% if f.required %}required{% endif %}></label>
+      {% elif f.kind in ('money', 'signed_money', 'decimal') %}
+        <label>{{ f.label }} <input type="text" inputmode="decimal" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {% if f.required %}required{% endif %}></label>
+      {% elif f.kind == 'int' %}
+        <label>{{ f.label }} <input type="number" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %} {% if f.required %}required{% endif %}></label>
+      {% else %}
+        <label>{{ f.label }} <input type="text" name="{{ f.name }}" value="{{ v or '' }}" maxlength="120" {% if f.required %}required{% endif %}></label>
+      {% endif %}
+      {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}
+    {% endfor %}
+    <div class="row">
+      <button type="submit" class="btn primary">Save</button>
+      <a href="/{{ spec.key }}">Cancel</a>
+    </div>
+  </form>
+  {% if obj %}
+  <form method="post" action="/{{ spec.key }}/{{ obj.id }}/delete" class="mt danger-zone">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="check"><input type="checkbox" required> I want to delete this {{ spec.singular | lower }}</label>
+    <button type="submit" class="btn danger">Delete</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

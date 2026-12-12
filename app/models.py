@@ -1,0 +1,199 @@
+"""Database models.
+
+Every user-supplied field uses an Encrypted* column type. Only primary keys,
+foreign keys, timestamps, security counters and one-way hashes are stored in
+plain form, because the database needs them for joins and lookups.
+"""
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .crypto import EncryptedBool, EncryptedDate, EncryptedDecimal, EncryptedInt, EncryptedString
+from .db import Base
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.UTC).replace(tzinfo=None)
+
+
+class Role(Base):
+    __tablename__ = "roles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    description: Mapped[str | None] = mapped_column(EncryptedString("roles.description"))
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False)
+    permissions: Mapped[str] = mapped_column(Text, default="")  # comma-separated
+
+    @property
+    def permission_set(self) -> set[str]:
+        return {p for p in self.permissions.split(",") if p}
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(EncryptedString("users.email"))
+    email_bidx: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(EncryptedString("users.display_name"))
+    password_hash: Mapped[str] = mapped_column(Text)  # Argon2id, one-way
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    totp_secret: Mapped[str | None] = mapped_column(EncryptedString("users.totp_secret"))
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer)  # blocks code replay
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+    timezone: Mapped[str] = mapped_column(EncryptedString("users.timezone"))
+    daily_email: Mapped[bool] = mapped_column(EncryptedBool("users.daily_email"))
+    email_hour: Mapped[int] = mapped_column(EncryptedInt("users.email_hour"))
+    last_email_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_email_date"))
+
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+    role: Mapped[Role] = relationship(lazy="joined")
+
+    @property
+    def permissions(self) -> set[str]:
+        return self.role.permission_set if self.role else set()
+
+    def can(self, perm: str) -> bool:
+        return perm in self.permissions
+
+
+class UserSession(Base):
+    __tablename__ = "sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime)
+    pending_2fa: Mapped[bool] = mapped_column(Boolean, default=False)
+    ip: Mapped[str | None] = mapped_column(EncryptedString("sessions.ip"))
+    user_agent: Mapped[str | None] = mapped_column(EncryptedString("sessions.user_agent"))
+    active_ledger_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class LedgerShare(Base):
+    """Lets one user grant another user view or edit access to their finances."""
+
+    __tablename__ = "ledger_shares"
+    __table_args__ = (UniqueConstraint("owner_id", "grantee_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    grantee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    level: Mapped[str] = mapped_column(String(8))  # "view" | "edit"
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+    owner: Mapped[User] = relationship(foreign_keys=[owner_id])
+    grantee: Mapped[User] = relationship(foreign_keys=[grantee_id])
+
+
+class Paycheck(Base):
+    __tablename__ = "paychecks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("paychecks.name"))
+    amount = mapped_column(EncryptedDecimal("paychecks.amount"))
+    frequency: Mapped[str] = mapped_column(EncryptedString("paychecks.frequency"))
+    start_date: Mapped[dt.date] = mapped_column(EncryptedDate("paychecks.start_date"))
+    second_day: Mapped[int | None] = mapped_column(EncryptedInt("paychecks.second_day"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("paychecks.active"))
+
+
+class Bill(Base):
+    __tablename__ = "bills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("bills.name"))
+    amount = mapped_column(EncryptedDecimal("bills.amount"))
+    frequency: Mapped[str] = mapped_column(EncryptedString("bills.frequency"))
+    next_due: Mapped[dt.date] = mapped_column(EncryptedDate("bills.next_due"))
+    category: Mapped[str | None] = mapped_column(EncryptedString("bills.category"))
+    autopay: Mapped[bool] = mapped_column(EncryptedBool("bills.autopay"))
+    notes: Mapped[str | None] = mapped_column(EncryptedString("bills.notes"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("bills.active"))
+
+
+class Debt(Base):
+    __tablename__ = "debts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("debts.name"))
+    balance = mapped_column(EncryptedDecimal("debts.balance"))
+    apr = mapped_column(EncryptedDecimal("debts.apr"))
+    min_payment = mapped_column(EncryptedDecimal("debts.min_payment"))
+    extra_payment = mapped_column(EncryptedDecimal("debts.extra_payment"))
+    next_due: Mapped[dt.date] = mapped_column(EncryptedDate("debts.next_due"))
+    notes: Mapped[str | None] = mapped_column(EncryptedString("debts.notes"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("debts.active"))
+
+
+class Category(Base):
+    """A budget envelope funded from each paycheck."""
+
+    __tablename__ = "categories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("categories.name"))
+    kind: Mapped[str] = mapped_column(EncryptedString("categories.kind"))  # spending | savings
+    alloc_type: Mapped[str] = mapped_column(EncryptedString("categories.alloc_type"))  # fixed | percent
+    alloc_value = mapped_column(EncryptedDecimal("categories.alloc_value"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("categories.active"))
+
+
+class Transaction(Base):
+    """A spending entry. Negative amounts are refunds."""
+
+    __tablename__ = "transactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
+    date: Mapped[dt.date] = mapped_column(EncryptedDate("transactions.date"))
+    amount = mapped_column(EncryptedDecimal("transactions.amount"))
+    description: Mapped[str] = mapped_column(EncryptedString("transactions.description"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    ip: Mapped[str | None] = mapped_column(EncryptedString("audit_log.ip"))
+    detail: Mapped[str | None] = mapped_column(EncryptedString("audit_log.detail"))
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(EncryptedString("app_settings.value"))
+
+
+# All encrypted (table, column) pairs, used by the key rotation command.
+def encrypted_columns():
+    from .crypto import _Encrypted
+
+    for table in Base.metadata.sorted_tables:
+        for col in table.columns:
+            if isinstance(col.type, _Encrypted):
+                yield table, col

@@ -1,0 +1,197 @@
+# Finance Tracker
+
+A self-hosted personal finance tracker you run with Docker on your own server.
+Enter your paychecks, bills and debts. It splits each paycheck into a budget,
+tracks spending, and emails you a daily recap that includes how much you can
+still spend.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+## Features
+
+**Budgeting**
+- **Paychecks**: weekly, every 2 weeks, twice a month, monthly or one-time. Pay periods are built from these dates.
+- **Bills**: weekly to yearly, or one-time, with autopay flag and category. Each bill is charged to the pay period it falls in.
+- **Debts**: balance, APR, minimum and extra payment. Shows the payoff date per debt, and compares avalanche and snowball payoff strategies.
+- **Budget categories (envelopes)**: a fixed amount per paycheck or a percentage of income, marked as *spending* or *savings*.
+- **Expenses**: log spending against categories. Negative amounts are refunds.
+- **Available to spend** = this period's income − bills − debt payments − savings − what you've already spent, plus a per-day allowance.
+- **Paycheck plan**: the next 3 to 26 pay periods, with shortfalls highlighted before they happen.
+
+**Daily email**
+- Each user opts in and picks the hour and time zone.
+- The recap includes available to spend, the daily allowance, a period summary, envelope balances, and bills due in the next 7 days.
+- Sent through your own SMTP server (STARTTLS, implicit TLS, or plain).
+
+**Users and access control**
+- Role-based permissions (13 permissions), with built-in roles: **Administrator**, **User Manager**, **Member**, **Read Only**. Administrators can create custom roles.
+- **Ledger sharing**: a user can give another user *view only* or *can edit* access to their finances, for a partner or accountant.
+- Admins can create, edit, disable, unlock or delete users, reset passwords and 2FA, and sign users out of every session.
+- Escalation guards:
+  - You can only manage users whose permissions are a subset of yours.
+  - You can only assign roles and grant permissions you already hold.
+  - The last Administrator can't be removed.
+- Audit log of logins, failures, lockouts, admin actions and data changes.
+
+## Security design
+
+| Area | What it does |
+|---|---|
+| **Data at rest** | Every user-entered value is encrypted with **AES-256-GCM** before it reaches PostgreSQL. This covers names, emails, amounts, dates, notes, TOTP secrets, IPs and audit details. The column name is bound as authenticated data, so ciphertext can't be moved between columns. Only IDs, foreign keys, timestamps and one-way hashes are stored in the clear. |
+| **Keys** | One master key (`FT_ENCRYPTION_KEY`) lives only in your `.env`, never in the database. Sub-keys for encryption and lookup are derived with HKDF. Key rotation is supported. |
+| **Lookups** | Emails are found through an HMAC-SHA256 "blind index", so the database never sees a plaintext email. |
+| **Passwords** | Argon2id (64 MiB, t=3). Strength policy enforced. Login timing is the same whether or not the account exists. |
+| **2FA** | TOTP (any authenticator app) with replay protection. Can be required for everyone. |
+| **Brute force** | Per-account lockout (5 failures → 15 min) plus per-IP rate limiting. |
+| **Sessions** | Random 256-bit tokens, stored only as SHA-256 hashes. 30-minute idle timeout and 12-hour maximum. Users can see and revoke their sessions. Changing a password, resetting it, or changing a role signs out other sessions. |
+| **Web** | CSRF tokens on every form. `HttpOnly`, `Secure`, `SameSite=Strict` cookies. Strict Content-Security-Policy with no inline or third-party scripts. HSTS, `X-Frame-Options: DENY`, `no-store` caching. |
+| **Data isolation** | Every query is scoped to the owner of the ledger, and IDs from forms are re-checked against that owner. |
+| **Container** | Runs as a non-root user on a read-only filesystem with all Linux capabilities dropped and `no-new-privileges`. PostgreSQL sits on an internal network with no outside route. The app binds to localhost by default. |
+
+> **Back up `FT_ENCRYPTION_KEY`.** Without it the database is unreadable, which is the point, but it also means a lost key is lost data.
+
+## Deploy on your server
+
+Requirements: Docker with the Compose plugin, and a domain with HTTPS (a reverse proxy such as Caddy, Traefik or nginx).
+
+```bash
+git clone https://github.com/<you>/finance-tracker.git
+cd finance-tracker
+cp .env.example .env
+```
+
+Generate the two secrets and put them in `.env`:
+
+```bash
+docker run --rm python:3.12-slim python -c "import os,base64;print('FT_ENCRYPTION_KEY='+base64.b64encode(os.urandom(32)).decode())"
+```
+
+```bash
+openssl rand -hex 32   # use as POSTGRES_PASSWORD
+```
+
+Fill in `FT_BASE_URL` and the `FT_SMTP_*` settings, then start everything:
+
+```bash
+docker compose up -d --build
+```
+
+### First-run setup
+
+On first start the app prints a one-time setup token:
+
+```bash
+docker compose logs app | grep -A2 "setup token"
+```
+
+Open `https://your-domain/setup` and enter the token to create the Administrator account. The token stops working once the admin exists. After that:
+
+1. Turn on two-factor authentication under **Account**.
+2. Add other people under **Users**. Each gets a temporary password that must be changed at first sign-in.
+3. Each person adds their paychecks, bills, debts and categories, and turns on the daily email under **Account**.
+
+### Reverse proxy (HTTPS)
+
+The app listens on `127.0.0.1:8000`. Example with Caddy, which handles certificates automatically:
+
+```
+finance.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+Behind a proxy, set `FT_TRUST_PROXY_HEADERS=true` and `FT_UVICORN_EXTRA=--proxy-headers --forwarded-allow-ips=*` in `.env`, so rate limiting and audit logs see real client IPs. If your proxy runs in Docker on another network, change `FT_BIND` and restrict `--forwarded-allow-ips` to the proxy's address.
+
+### Email
+
+Set these in `.env`, then use **System → Send a test email** (or **Account → Send me today's recap now**):
+
+| Variable | Example |
+|---|---|
+| `FT_SMTP_HOST` | `mail.example.com` |
+| `FT_SMTP_PORT` | `587` (STARTTLS) or `465` (SSL) |
+| `FT_SMTP_SECURITY` | `starttls`, `ssl` or `none` |
+| `FT_SMTP_USERNAME` / `FT_SMTP_PASSWORD` | your SMTP login |
+| `FT_SMTP_FROM` | `Finance Tracker <budget@example.com>` |
+
+The `scheduler` container checks every 5 minutes and sends each opted-in user's recap once their chosen hour arrives in their time zone. A day is marked as sent only after a successful send, so restarts and SMTP outages never skip or duplicate a day.
+
+![Daily email](docs/screenshots/email.png)
+
+## Operations
+
+**Backups**: back up the database *and* keep your `.env` (with the key) somewhere safe and separate:
+
+```bash
+docker compose exec -T db pg_dump -U financetracker financetracker | gzip > backup-$(date +%F).sql.gz
+```
+
+**Updates**:
+
+```bash
+git pull && docker compose up -d --build
+```
+
+**Admin commands** (run inside the app container):
+
+```bash
+docker compose exec app python -m app.cli unlock user@example.com      # clear a lockout
+docker compose exec app python -m app.cli reset-2fa user@example.com   # lost authenticator
+docker compose exec app python -m app.cli send-test you@example.com    # SMTP check
+```
+
+**Rotating the encryption key**:
+
+1. Set the current key as `FT_OLD_ENCRYPTION_KEYS` and a newly generated key as `FT_ENCRYPTION_KEY`.
+2. Run `docker compose up -d`, then `docker compose exec app python -m app.cli rotate-key`.
+3. Remove `FT_OLD_ENCRYPTION_KEYS` and run `docker compose up -d` again.
+
+### Using the prebuilt image
+
+On every push to `main`, GitHub Actions runs the tests and publishes an image to `ghcr.io/<you>/finance-tracker`. To use it instead of building on the server, set in `.env`:
+
+```
+FT_IMAGE=ghcr.io/<you>/finance-tracker:latest
+```
+
+then run `docker compose pull && docker compose up -d`. If the repository is private, run `docker login ghcr.io` first with a token that has `read:packages`.
+
+## Development
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest -q          # 24 tests: crypto, budget math, auth, RBAC, isolation, scheduler
+ruff check .
+```
+
+The tests use SQLite. To run the app locally against PostgreSQL:
+
+```bash
+export FT_ENCRYPTION_KEY=$(python -m app.cli genkey) FT_SECURE_COOKIES=false \
+       FT_DATABASE_URL=postgresql+psycopg://user:pass@localhost/ft
+uvicorn app.main:app --reload
+```
+
+### Project layout
+
+```
+app/
+  crypto.py       AES-256-GCM field encryption, blind index, key ring
+  models.py       database tables (Encrypted* column types)
+  security.py     passwords, sessions, CSRF, permissions, ledger access
+  permissions.py  permission catalogue and built-in roles
+  budget.py       schedules, pay periods, available-to-spend, debt payoff
+  emailer.py      SMTP and daily recap rendering
+  scheduler.py    daily email loop (separate container)
+  routers/        auth, account, finance, admin pages
+  templates/      HTML (server-rendered, no JavaScript)
+tests/            pytest suite
+```
+
+## Known limitations
+
+- Database schema changes are applied with `create_all` (new tables only). If a future change alters existing tables, add Alembic migrations first.
+- Because all values are encrypted, filtering and sorting happen in the app rather than in SQL. That is fine for personal and household use (thousands of records), but this is not built for millions of rows.
+- No bank import: all data is entered by hand.
+- No 2FA recovery codes. An admin, or the `reset-2fa` command, restores access.

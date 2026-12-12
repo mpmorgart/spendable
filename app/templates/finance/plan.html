@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Plan{% endblock %}
+{% block content %}
+<div class="period-head">
+  <h1>Paycheck plan</h1>
+  <form method="get" action="/plan" class="row">
+    <label>Periods
+      <select name="periods">{% for n in [3, 6, 12, 26] %}<option value="{{ n }}" {% if n == count %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    </label>
+    <button class="btn small">Show</button>
+  </form>
+</div>
+<p class="muted">How each upcoming paycheck is split between bills, debt payments, savings and spending.</p>
+
+<section class="card scroll">
+<table class="plan">
+  <thead><tr><th>Period</th><th class="num">Income</th><th class="num">Bills</th><th class="num">Debts</th><th class="num">Savings</th><th class="num">Spending envelopes</th><th class="num">Unallocated</th><th class="num">Spendable</th></tr></thead>
+  <tbody>
+  {% for p in periods %}
+    <tr class="{% if p.is_shortfall %}shortfall{% endif %}">
+      <td>{{ p.start.strftime('%b %d') }} to {{ p.end.strftime('%b %d') }}{% if loop.first %} <span class="tag">current</span>{% endif %}</td>
+      <td class="num">{{ p.income_total | money }}</td>
+      <td class="num">{{ p.bills_total | money }}</td>
+      <td class="num">{{ p.debts_total | money }}</td>
+      <td class="num">{{ p.savings_total | money }}</td>
+      <td class="num">{{ p.spending_alloc_total | money }}</td>
+      <td class="num {% if p.unallocated < 0 %}neg-text{% endif %}">{{ p.unallocated | money }}</td>
+      <td class="num {% if p.spendable < 0 %}neg-text{% endif %}"><strong>{{ p.spendable | money }}</strong></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+
+{% for p in periods %}
+<details class="card" {% if loop.first %}open{% endif %}>
+  <summary><strong>{{ p.start.strftime('%a %b %d') }} to {{ p.end.strftime('%a %b %d, %Y') }}</strong> · spendable {{ p.spendable | money }}</summary>
+  <div class="grid3 mt">
+    <div><h3>Income</h3><table>{% for i in p.income %}<tr><td>{{ i.date.strftime('%b %d') }}</td><td>{{ i.name }}</td><td class="num">{{ i.amount | money }}</td></tr>{% else %}<tr><td class="muted">None</td></tr>{% endfor %}</table></div>
+    <div><h3>Bills and debts</h3><table>{% for i in (p.bills + p.debts) | sort(attribute='date') %}<tr><td>{{ i.date.strftime('%b %d') }}</td><td>{{ i.name }}</td><td class="num">{{ i.amount | money }}</td></tr>{% else %}<tr><td class="muted">None</td></tr>{% endfor %}</table></div>
+    <div><h3>Envelopes</h3><table>{% for c in p.categories %}<tr><td>{{ c.name }}</td><td class="num">{{ c.allocated | money }}</td></tr>{% else %}<tr><td class="muted">None</td></tr>{% endfor %}</table></div>
+  </div>
+</details>
+{% endfor %}
+{% endblock %}

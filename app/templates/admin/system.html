@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}System{% endblock %}
+{% block content %}
+<h1>System</h1>
+<div class="grid2">
+<section class="card">
+  <h2>Email (SMTP)</h2>
+  {% if smtp_ok %}
+  <table>
+    <tr><td>Server</td><td>{{ s.smtp_host }}:{{ s.smtp_port }}</td></tr>
+    <tr><td>Security</td><td>{{ s.smtp_security }}</td></tr>
+    <tr><td>Sign-in user</td><td>{{ s.smtp_username or '(none)' }}</td></tr>
+    <tr><td>From</td><td>{{ s.smtp_from }}</td></tr>
+  </table>
+  <form method="post" action="/admin/system/test-email" class="mt">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn">Send a test email to me</button>
+  </form>
+  {% else %}
+  <p class="warn-text">SMTP is not configured. Set the <code>FT_SMTP_*</code> variables in your <code>.env</code> file and restart.</p>
+  {% endif %}
+  <p class="hint">SMTP settings come from environment variables so the password never sits in the database.</p>
+</section>
+<section class="card">
+  <h2>Security settings</h2>
+  <table>
+    <tr><td>Secure cookies (HTTPS only)</td><td>{{ 'On' if s.secure_cookies else 'Off' }}</td></tr>
+    <tr><td>Session idle timeout</td><td>{{ s.session_idle_minutes }} minutes</td></tr>
+    <tr><td>Session maximum length</td><td>{{ s.session_absolute_hours }} hours</td></tr>
+    <tr><td>Lockout</td><td>{{ s.max_failed_logins }} failed attempts → {{ s.lockout_minutes }} minutes</td></tr>
+    <tr><td>Minimum password length</td><td>{{ s.password_min_length }}</td></tr>
+    <tr><td>2FA required for everyone</td><td>{{ 'Yes' if s.require_2fa_for_all else 'No' }}</td></tr>
+  </table>
+  <p class="hint">Change these with <code>FT_*</code> environment variables.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ spec.title }}{% endblock %}
+{% block content %}
+<div class="period-head">
+  <h1>{{ spec.title }}</h1>
+  {% if ledger.can_write %}<a class="btn primary" href="/{{ spec.key }}/new">Add {{ spec.singular | lower }}</a>{% endif %}
+</div>
+<p class="muted">{{ spec.intro }}</p>
+
+{% if spec.key == 'transactions' %}
+<form method="get" action="/transactions" class="row">
+  <label>Month <input type="month" name="month" value="{{ month }}"></label>
+  <button class="btn small">Filter</button>
+  {% if month %}<a href="/transactions">Clear</a>{% endif %}
+  <span class="muted">Total: {{ total | money }}</span>
+</form>
+{% endif %}
+
+<section class="card scroll">
+{% if rows %}
+<table>
+  <thead><tr>{% for label, _ in spec.columns %}<th>{{ label }}</th>{% endfor %}{% if ledger.can_write %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for obj, cells in rows %}
+    <tr>
+      {% for cell in cells %}<td>{% if cell.__class__.__name__ == 'Decimal' %}{{ cell | money }}{% elif cell.__class__.__name__ == 'date' %}{{ cell.strftime('%b %d, %Y') }}{% else %}{{ cell }}{% endif %}</td>{% endfor %}
+      {% if ledger.can_write %}<td><a href="/{{ spec.key }}/{{ obj.id }}/edit">Edit</a></td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">Nothing here yet.</p>{% endif %}
+</section>
+
+{% if spec.key == 'debts' and rows %}
+<section class="card">
+  <h2>Payoff strategies</h2>
+  <p class="muted">Total debt {{ total_debt | money }}. When a debt is paid off, its payment rolls into the next one.</p>
+  <table>
+    <thead><tr><th>Strategy</th><th>Debt free</th><th class="num">Total interest</th><th>Payoff order</th></tr></thead>
+    <tbody>
+    {% for name, r in strategies.items() %}
+      <tr><td>{{ name }}</td>
+        <td>{% if r.months %}{{ r.payoff_date.strftime('%b %Y') }} ({{ r.months }} months){% else %}Not at current payments{% endif %}</td>
+        <td class="num">{{ r.total_interest | money }}</td><td>{{ r.order | join(' → ') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

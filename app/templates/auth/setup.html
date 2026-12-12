@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}First-time setup{% endblock %}
+{% block mainclass %}auth{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Create the administrator</h1>
+  <p class="muted">Find the one-time setup token in the server logs: <code>docker compose logs app</code></p>
+  <form method="post" action="/setup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Setup token <input type="text" name="setup_token" required autocomplete="off"></label>
+    <label>Your name <input type="text" name="display_name" value="{{ display_name or '' }}" required maxlength="100"></label>
+    <label>Email <input type="email" name="email" value="{{ email or '' }}" required maxlength="254" autocomplete="username"></label>
+    <label>Password <input type="password" name="password" required autocomplete="new-password" maxlength="256"></label>
+    <label>Confirm password <input type="password" name="password2" required autocomplete="new-password" maxlength="256"></label>
+    <p class="hint">At least 12 characters using three of: lowercase, uppercase, digits, symbols.</p>
+    <button type="submit" class="btn primary">Create administrator</button>
+  </form>
+</div>
+{% endblock %}

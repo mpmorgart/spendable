@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Roles{% endblock %}
+{% block content %}
+<div class="period-head">
+  <h1>Roles</h1>
+  <a class="btn primary" href="/admin/roles/new">Add role</a>
+</div>
+<section class="card scroll">
+<table>
+  <thead><tr><th>Role</th><th>Description</th><th>Permissions</th><th>Users</th><th></th></tr></thead>
+  <tbody>
+  {% for r in roles %}
+    <tr>
+      <td>{{ r.name }}{% if r.is_system %} <span class="tag">built-in</span>{% endif %}</td>
+      <td>{{ r.description or '' }}</td>
+      <td class="perms">{% for p in r.permission_set | sort %}<span class="tag">{{ p }}</span> {% endfor %}</td>
+      <td>{{ counts.get(r.id, 0) }}</td>
+      <td>
+        {% if r.name != 'Administrator' %}<a href="/admin/roles/{{ r.id }}">Edit</a>{% endif %}
+        {% if not r.is_system %}
+        <form method="post" action="/admin/roles/{{ r.id }}/delete" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="linkbtn danger-text">Delete</button>
+        </form>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</section>
+{% endblock %}

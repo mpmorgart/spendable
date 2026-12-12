@@ -1,0 +1,14 @@
+fastapi==0.115.14
+uvicorn[standard]==0.32.1
+SQLAlchemy==2.0.59
+psycopg[binary]==3.2.13
+Jinja2==3.1.6
+python-multipart==0.0.34
+argon2-cffi==25.1.0
+cryptography==51.0.1
+PyOTP==2.12.5
+segno==1.6.6
+APScheduler==3.11.3
+pydantic==2.14.4
+pydantic-settings==2.16.4
+tzdata==2026.6
