@@ -34,6 +34,44 @@
 {% endif %}
 {% endif %}
 
+{% if spec.key == 'accounts' %}
+<section class="card nw-card" id="nw-hero" data-live-region>
+  {% if nw %}
+  <p class="hero-label">Net worth</p>
+  <p class="nw-value {% if nw.net < 0 %}neg{% endif %}" data-money="{{ nw.net }}">{{ nw.net | money }}</p>
+  <dl class="nw-split">
+    <div><dt>Own</dt><dd>{{ nw.assets | money }}</dd></div>
+    <div><dt>Owe</dt><dd>{{ nw.liabilities | money }}</dd></div>
+    {% if line.points %}<div><dt>Since {{ line.first.strftime('%b %-d') }}</dt><dd class="{{ 'pos' if line.change >= 0 else 'neg' }}">{{ '+' if line.change > 0 }}{{ line.change | money }}</dd></div>{% endif %}
+  </dl>
+  {% if line.points %}
+  <div class="nw-chart">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Net worth over the last year, from {{ line.points[0].value | money }} to {{ line.points[-1].value | money }}">
+      <polygon class="nw-area" points="{{ line.area }}"/>
+      {% if line.zero is not none %}<line class="nw-zero" x1="0" x2="100" y1="{{ line.zero }}" y2="{{ line.zero }}"/>{% endif %}
+      <polyline class="nw-line" points="{{ line.path }}"/>
+      {% for p in line.points %}
+      {%- set x0 = 0 if loop.first else (line.points[loop.index0 - 1].x + p.x) / 2 -%}
+      {%- set x1 = 100 if loop.last else (p.x + line.points[loop.index0 + 1].x) / 2 -%}
+      <rect class="nw-hit" x="{{ x0 }}" y="0" width="{{ x1 - x0 }}" height="100" tabindex="0"
+            data-tip="{{ p.day.strftime('%b %-d, %Y') }}: {{ p.value | money }}"/>
+      {% endfor %}
+    </svg>
+    <div class="nw-axis"><span>{{ line.first.strftime('%b %-d, %Y') }}</span><span>{{ line.last.strftime('%b %-d, %Y') }}</span></div>
+  </div>
+  <details class="table-view"><summary>Show as table</summary>
+    <table><thead><tr><th>Date</th><th class="num">Net worth</th></tr></thead><tbody>
+    {% for p in line.points | reverse %}<tr><td>{{ p.day.strftime('%b %-d, %Y') }}</td><td class="num">{{ p.value | money }}</td></tr>{% endfor %}
+    </tbody></table></details>
+  {% else %}
+  <p class="foot-note">Your net worth is saved each day you check in, so a chart builds up here over time.</p>
+  {% endif %}
+  {% else %}
+  <p class="foot-note">Add your checking, savings and other accounts to see your net worth.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 <div class="split{% if spec.key == 'goals' %} goals-first{% endif %}">
   <section class="card chart-card" id="list-chart" data-live-region>
     <h2>{{ chart_title }}</h2>
@@ -65,9 +103,10 @@
       <div class="empty-state small"><p>{% if searching %}Nothing matches that search.{% else %}No expenses {{ 'in ' ~ month_label if month_label else 'yet' }}.{% endif %}</p></div>
       {% endfor %}
     {% else %}
-      {% if rows %}
+      {% if rows or (spec.key == 'accounts' and debts_total) %}
       <div class="list">
         {% for o, r in rows %}{{ ui.row('/' ~ spec.key ~ '/' ~ o.id ~ '/edit', r, ledger.can_write) }}{% endfor %}
+        {% if spec.key == 'accounts' and debts_total %}{{ ui.row('/debts', {'title': 'Debts', 'subtitle': 'From your Debts page', 'amount': -debts_total, 'dot': 'other'}, False) }}{% endif %}
       </div>
       {% else %}
       <div class="empty-state small"><p>No {{ spec.title | lower }} yet.</p>

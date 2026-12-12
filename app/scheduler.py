@@ -54,12 +54,37 @@ def run_once(now_utc: dt.datetime | None = None) -> int:
     return sent
 
 
+def snapshot_net_worth(now_utc: dt.datetime | None = None) -> int:
+    """Record each user's net worth for their local today, so the chart fills in
+    even on days nobody opens the app."""
+    from .trends import record_snapshot
+
+    now_utc = now_utc or dt.datetime.now(dt.UTC)
+    n = 0
+    with SessionLocal() as db:
+        for user in db.scalars(select(User).where(User.is_active.is_(True))):
+            try:
+                today = now_utc.astimezone(ZoneInfo(user.timezone or "UTC")).date()
+            except Exception:  # noqa: BLE001
+                today = now_utc.date()
+            try:
+                if record_snapshot(db, user.id, today) is not None:
+                    n += 1
+                db.commit()
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.exception("Net worth snapshot failed for user id=%s", user.id)
+    return n
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     init_db()
     interval = get_settings().email_check_interval_minutes
     sched = BlockingScheduler(timezone="UTC")
     sched.add_job(run_once, "interval", minutes=interval, next_run_time=dt.datetime.now(dt.UTC),
+                  max_instances=1, coalesce=True)
+    sched.add_job(snapshot_net_worth, "interval", hours=6, next_run_time=dt.datetime.now(dt.UTC),
                   max_instances=1, coalesce=True)
     signal.signal(signal.SIGTERM, lambda *_: (sched.shutdown(wait=False), sys.exit(0)))
     log.info("Scheduler started; checking every %s minutes", interval)

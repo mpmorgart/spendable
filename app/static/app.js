@@ -323,6 +323,43 @@
     openSheet(link.href);
   });
 
+  /* Chart tooltips: [data-tip] on hover, keyboard focus, or tap. */
+  let tipEl = null;
+  let tipFor = null;
+  function showTip(target) {
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'tip'; tipEl.setAttribute('role', 'status'); document.body.appendChild(tipEl); }
+    if (tipFor) tipFor.classList.remove('tip-on');
+    tipFor = target;
+    target.classList.add('tip-on');
+    tipEl.textContent = target.dataset.tip;
+    const r = target.getBoundingClientRect();
+    const half = tipEl.offsetWidth / 2 + 8;
+    tipEl.style.left = Math.min(Math.max(r.left + r.width / 2, half), innerWidth - half) + 'px';
+    tipEl.style.top = Math.max(r.top, 40) + 'px';
+    tipEl.classList.add('on');
+  }
+  function hideTip() {
+    if (tipEl) tipEl.classList.remove('on');
+    if (tipFor) tipFor.classList.remove('tip-on');
+    tipFor = null;
+  }
+  document.addEventListener('pointerover', (e) => {
+    const t = e.target.closest('[data-tip]');
+    if (t && e.pointerType === 'mouse') showTip(t);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const t = e.target.closest('[data-tip]');
+    if (t && e.pointerType === 'mouse' && !t.contains(e.relatedTarget)) hideTip();
+  });
+  document.addEventListener('focusin', (e) => { const t = e.target.closest('[data-tip]'); if (t) showTip(t); });
+  document.addEventListener('focusout', (e) => { if (e.target.closest('[data-tip]')) hideTip(); });
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const t = e.target.closest('[data-tip]');
+    if (t && t !== tipFor) showTip(t); else hideTip();
+  });
+  addEventListener('scroll', hideTip, { passive: true });
+
   /* Split expense: start with one part, add more on request (all show without JS). */
   document.addEventListener('click', (e) => {
     const summary = e.target.closest('.split-box > summary');

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Trends{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Trends</h1><p class="lede">How your spending changes month to month.</p></div>
+</div>
+
+{% if not has_data %}
+<div class="empty-state small"><p>Log some expenses and your trends will show up here.</p>
+  <a class="btn" href="/transactions/new" data-sheet>Add expense</a></div>
+{% else %}
+{% if t.insights %}
+<section class="insights" id="insights" data-live-region>
+  {% for i in t.insights %}<p class="insight">{{ ui.icon('trends') }}<span>{{ i }}</span></p>{% endfor %}
+</section>
+{% endif %}
+
+<section class="card" id="card-months" data-live-region>
+  <div class="card-head"><div><h2>Spending by month</h2>
+    <p class="card-sub">Last 12 months{% if t.average %} · usual month {{ t.average | money }}{% endif %}</p></div></div>
+  <div class="cols" role="img" aria-label="Bar chart of spending for each of the last 12 months">
+    {% if t.average %}<div class="avg-wrap"><div class="avg-line b-{{ t.avg_b }}"><span>avg ${{ '{:,.0f}'.format(t.average) }}</span></div></div>{% endif %}
+    {% for m in t.months %}
+    <div class="col {% if m.current %}current{% endif %}" tabindex="0"
+         data-tip="{{ m.start.strftime('%B %Y') }}: {{ m.total | money }}{% if m.current %} so far{% endif %}">
+      <span class="col-track"><span class="bar h-{{ m.h }}"></span></span>
+      <span class="col-lbl">{{ m.label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% if t.months[-1].total %}<p class="foot-note">{{ t.months[-1].start.strftime('%B') }} so far: <strong>{{ t.months[-1].total | money }}</strong> · on pace for about <strong>{{ t.pace | money }}</strong></p>{% endif %}
+  <details class="table-view"><summary>Show as table</summary>
+    <table><thead><tr><th>Month</th><th class="num">Spent</th></tr></thead><tbody>
+    {% for m in t.months | reverse %}<tr><td>{{ m.start.strftime('%B %Y') }}</td><td class="num">{{ m.total | money }}</td></tr>{% endfor %}
+    </tbody></table></details>
+</section>
+
+<section class="card" id="card-cat-trends" data-live-region>
+  <h2>Categories this month</h2>
+  <p class="card-sub">Compared with your average over the 3 months before</p>
+  <div class="list flush trend-list">
+    {% for c in t.categories %}
+    <div class="row trend-row">
+      <span class="sw c-{{ c.color }}"></span>
+      <span class="row-main"><span class="row-title">{{ c.name }}</span>
+        <span class="row-sub">avg {{ c.average | money }}
+          {%- if c.average and c.change|abs >= 1 %} · <span class="delta {{ 'up' if c.change > 0 else 'down' }}">{{ '▲' if c.change > 0 else '▼' }} ${{ '{:,.0f}'.format(c.change | abs) }}<span class="wide-only"> {{ 'more' if c.change > 0 else 'less' }}</span></span>{% endif %}</span></span>
+      <svg class="spark c-{{ c.color }}" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ c.spark }}"/></svg>
+      <span class="row-amt">{{ c.this_month | money }}</span>
+    </div>
+    {% else %}<p class="empty">No spending in the last few months.</p>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

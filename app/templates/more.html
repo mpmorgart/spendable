@@ -5,7 +5,7 @@
 <div class="page-head"><div><h1>More</h1></div></div>
 {% if user.can('finance.read') %}
 <div class="list">
-  {% for href, icon, label in [('/paychecks','income','Paychecks'),('/debts','debt','Debts'),('/categories','budget','Budget categories'),('/goals','goal','Savings goals'),('/subscriptions','repeat','Subscriptions')] %}
+  {% for href, icon, label in [('/paychecks','income','Paychecks'),('/debts','debt','Debts'),('/categories','budget','Budget categories'),('/goals','goal','Savings goals'),('/trends','trends','Trends'),('/accounts','networth','Net worth'),('/subscriptions','repeat','Subscriptions')] %}
   <a class="row" href="{{ href }}"><span class="row-icon">{{ ui.icon(icon) }}</span><span class="row-main"><span class="row-title">{{ label }}</span></span>{{ ui.icon('chevron','chev') }}</a>
   {% endfor %}
 </div>

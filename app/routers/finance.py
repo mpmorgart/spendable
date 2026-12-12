@@ -13,9 +13,9 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import budget, charts, receipts, tax
+from .. import budget, charts, receipts, tax, trends
 from ..db import get_db
-from ..models import Bill, Category, Debt, Goal, Paycheck, Receipt, Transaction
+from ..models import Account, Bill, Category, Debt, Goal, NetWorthSnapshot, Paycheck, Receipt, Transaction
 from ..security import Ledger, audit, csrf_protect, ledger_read, ledger_write
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
 
@@ -297,6 +297,25 @@ SPECS: dict[str, Spec] = {
         row=_txn_row, sort=lambda o: (-o.date.toordinal(), -o.id),
         on_form=_txn_form, multipart=True,
     ),
+    "accounts": Spec(
+        key="accounts", model=Account, title="Net Worth", singular="Account", icon="networth",
+        intro="What you own minus what you owe. Your debts are included automatically; add accounts and "
+              "update their balances now and then.",
+        fields=[
+            F("name", "Name", placeholder="Checking, 401(k), House…"),
+            F("kind", "Type", "select", options={"asset": "I own it", "liability": "I owe it"}, default="asset"),
+            F("type", "Kind of account", "select", options=trends.ACCOUNT_TYPES, default="cash"),
+            F("balance", "Balance or value", "money", placeholder="0.00",
+              help="For a loan or mortgage, what you still owe. Add loans you pay through Debts there instead, "
+                   "so they aren't counted twice."),
+            F("notes", "Notes", "textarea", required=False),
+            F("active", "Active", "bool", default=True),
+        ],
+        row=lambda o, c: {"title": o.name, "amount": budget.money(o.balance) * (-1 if o.kind == "liability" else 1),
+                          "subtitle": trends.ACCOUNT_TYPES.get(o.type, o.type), "muted": not o.active,
+                          "dot": c["colors"].get(o.id), "refund": False},
+        sort=lambda o: (not o.active, o.kind, -o.balance),
+    ),
     "goals": Spec(
         key="goals", model=Goal, title="Goals", singular="Goal", icon="goal",
         intro="Things you're saving for. Link a savings envelope and every paycheck moves you closer.",
@@ -553,6 +572,17 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
             groups[-1][1].append((t, spec.row(t, ctx)))
         extra["groups"] = groups
 
+    elif spec.key == "accounts":
+        nw = trends.record_snapshot(db, ledger.owner_id, today)
+        db.commit()
+        ctx["colors"] = charts.color_map([o.id for o in items])
+        extra["nw"] = nw
+        snaps = list(db.scalars(select(NetWorthSnapshot).where(NetWorthSnapshot.owner_id == ledger.owner_id)))
+        extra["line"] = trends.history_line(snaps, today)
+        extra["chart"] = charts.donut([(o.name, o.balance, ctx["colors"][o.id]) for o in active
+                                       if o.kind == "asset" and o.balance > 0], "Assets")
+        extra["chart_title"] = "What you own"
+        extra["debts_total"] = nw.debts if nw else Decimal(0)
     elif spec.key == "goals":
         data = budget.load_ledger(db, ledger.owner_id)
         statuses = budget.goal_statuses(data, today)

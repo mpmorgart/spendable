@@ -37,6 +37,8 @@
     {{ nav('/debts', 'debt', 'Debts') }}
     {{ nav('/categories', 'budget', 'Budget') }}
     {{ nav('/goals', 'goal', 'Goals') }}
+    {{ nav('/trends', 'trends', 'Trends') }}
+    {{ nav('/accounts', 'networth', 'Net Worth') }}
   </nav>
   {% endif %}
   {% if user.can('users.read') or user.can('roles.manage') or user.can('audit.read') or user.can('system.manage') %}

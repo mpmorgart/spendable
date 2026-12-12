@@ -185,6 +185,33 @@ class Goal(Base):
     active: Mapped[bool] = mapped_column(EncryptedBool("goals.active"))
 
 
+class Account(Base):
+    """Something you own (cash, savings, investments, a house) or owe that isn't
+    tracked as a debt (a mortgage, a car loan you only want a balance for).
+    Debts are counted as liabilities automatically."""
+
+    __tablename__ = "accounts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("accounts.name"))
+    kind: Mapped[str] = mapped_column(EncryptedString("accounts.kind"))  # asset | liability
+    type: Mapped[str] = mapped_column(EncryptedString("accounts.type"))
+    balance = mapped_column(EncryptedDecimal("accounts.balance"))
+    notes: Mapped[str | None] = mapped_column(EncryptedString("accounts.notes"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("accounts.active"))
+
+
+class NetWorthSnapshot(Base):
+    """Assets and liabilities on one day, so net worth can be charted over time."""
+
+    __tablename__ = "net_worth_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    day: Mapped[dt.date] = mapped_column(EncryptedDate("net_worth_snapshots.day"))
+    assets = mapped_column(EncryptedDecimal("net_worth_snapshots.assets"))
+    liabilities = mapped_column(EncryptedDecimal("net_worth_snapshots.liabilities"))
+
+
 class Transaction(Base):
     """A spending entry. Negative amounts are refunds."""
 
@@ -264,7 +291,7 @@ class LedgerVersion(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
 
 
-LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal, Receipt)
+LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal, Receipt, Account)
 
 
 @event.listens_for(Session, "before_flush")
