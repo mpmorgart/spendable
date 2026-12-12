@@ -115,6 +115,9 @@ class Paycheck(Base):
     start_date: Mapped[dt.date] = mapped_column(EncryptedDate("paychecks.start_date"))
     second_day: Mapped[int | None] = mapped_column(EncryptedInt("paychecks.second_day"))
     active: Mapped[bool] = mapped_column(EncryptedBool("paychecks.active"))
+    # Pay that changes from check to check: actual amounts are logged per payday,
+    # and unlogged paydays are estimated from the most recent ones.
+    variable: Mapped[bool | None] = mapped_column(EncryptedBool("paychecks.variable"))
 
 
 class Bill(Base):
@@ -156,6 +159,9 @@ class Category(Base):
     alloc_type: Mapped[str] = mapped_column(EncryptedString("categories.alloc_type"))  # fixed | percent
     alloc_value = mapped_column(EncryptedDecimal("categories.alloc_value"))
     active: Mapped[bool] = mapped_column(EncryptedBool("categories.active"))
+    # Carry unspent (or overspent) money into the next pay period, counted from this date.
+    rollover: Mapped[bool | None] = mapped_column(EncryptedBool("categories.rollover"))
+    rollover_since: Mapped[dt.date | None] = mapped_column(EncryptedDate("categories.rollover_since"))
 
 
 class Transaction(Base):
@@ -171,6 +177,27 @@ class Transaction(Base):
     amount = mapped_column(EncryptedDecimal("transactions.amount"))
     description: Mapped[str] = mapped_column(EncryptedString("transactions.description"))
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class Occurrence(Base):
+    """One scheduled paycheck, bill or debt payment that has actually happened.
+
+    kind is "income", "bill" or "debt"; ref_id is the paycheck, bill or debt id;
+    due_date is the scheduled date it settles. amount is what was actually paid
+    or received. For debts, principal is how much the payment lowered the balance,
+    so un-marking it can restore the balance exactly.
+    """
+
+    __tablename__ = "occurrences"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(EncryptedString("occurrences.kind"))
+    ref_id: Mapped[int] = mapped_column(Integer, index=True)
+    due_date: Mapped[dt.date] = mapped_column(EncryptedDate("occurrences.due_date"))
+    amount = mapped_column(EncryptedDecimal("occurrences.amount"))
+    done_on: Mapped[dt.date] = mapped_column(EncryptedDate("occurrences.done_on"))
+    principal = mapped_column(EncryptedDecimal("occurrences.principal"), nullable=True)
+    note: Mapped[str | None] = mapped_column(EncryptedString("occurrences.note"))
 
 
 class AuditLog(Base):
@@ -192,7 +219,7 @@ class LedgerVersion(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
 
 
-LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction)
+LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence)
 
 
 @event.listens_for(Session, "before_flush")

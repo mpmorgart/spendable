@@ -24,6 +24,8 @@
     <p class="hero-label">Available to Spend</p>
     <p class="hero-value" data-money="{{ period.available_to_spend }}">{{ period.available_to_spend | money }}</p>
     <p class="hero-sub">About <strong data-money="{{ period.daily_allowance }}">{{ period.daily_allowance | money }}</strong> a day · {{ period.days_left }} day{{ '' if period.days_left == 1 else 's' }} left</p>
+    {% if period.carry_total %}<p class="hero-note">Includes {{ period.carry_total | money }} rolled over from earlier pay periods</p>{% endif %}
+    {% if period.income | selectattr('estimated') | list %}<p class="hero-note">Based on an estimate of your pay. Log the actual amount when it arrives.</p>{% endif %}
   </div>
   <div class="hero-period">
     <div class="period-bar" role="img" aria-label="{{ period_pct }}% of this pay period has passed">
@@ -41,6 +43,9 @@
 </section>
 
 <div id="alerts" data-live-region>
+{% if period.overdue %}
+<div class="flash warn">{{ period.overdue | length }} bill{{ 's' if period.overdue | length != 1 }} past due {{ 'isn\'t' if period.overdue | length == 1 else 'aren\'t' }} marked paid: {{ period.overdue | map(attribute='name') | join(', ') }}.</div>
+{% endif %}
 {% if period.is_shortfall %}
 <div class="flash error">Bills, debt payments and savings this period are {{ (-period.spendable) | money }} more than your income.</div>
 {% elif period.unallocated < 0 %}
@@ -70,16 +75,16 @@
 
 <div class="grid2">
   <section class="card" id="card-upcoming" data-live-region>
-    <div class="card-head"><h2>Coming up</h2><a class="link" href="/bills">All bills</a></div>
-    {% if upcoming %}
-    <div class="list flush">
-      {% for i, when in upcoming %}
-      <div class="row static"><span class="row-date"><span>{{ i.date.strftime('%b') }}</span><strong>{{ i.date.day }}</strong></span>
-        <span class="row-main"><span class="row-title">{{ i.name }}{% if i.note %} <span class="pill">{{ i.note }}</span>{% endif %}</span><span class="row-sub">{{ when }}</span></span>
-        <span class="row-amt">{{ i.amount | money }}</span></div>
-      {% endfor %}
+    <div class="card-head"><div><h2>Bills &amp; paychecks</h2>
+      {%- set n_pay = (period.bills + period.debts) | length -%}
+      <p class="card-sub">{% if n_pay %}{{ n_pay - period.bills_open | length }} of {{ n_pay }} paid · {{ period.left_to_pay | money }} left to pay{% else %}This pay period{% endif %}</p></div>
+      <a class="link" href="/bills">All bills</a></div>
+    {% if checklist %}
+    <div class="list flush checklist">
+      {% for i, when, overdue in checklist %}{{ ui.check_row(i, when, overdue, ledger.can_write, '/', csrf_token) }}{% endfor %}
     </div>
-    {% else %}<p class="empty">Nothing else due before your next paycheck.</p>{% endif %}
+    {% if ledger.can_write %}<p class="foot-note">Tap the circle when something is paid. Tap the name to enter a different amount.</p>{% endif %}
+    {% else %}<p class="empty">Nothing scheduled this pay period.</p>{% endif %}
     <p class="foot-note">Total debt: <strong>{{ total_debt | money }}</strong></p>
   </section>
 

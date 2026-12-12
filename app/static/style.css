@@ -501,6 +501,34 @@ main.auth { width: 100%; padding: 32px 16px; display: grid; place-items: center;
   .month-nav .segmented { margin-left: 0; }
   .row-meta { display: none; }
 }
+/* ---------- Checklist (bills paid, pay received) ---------- */
+.checklist { display: flex; flex-direction: column; }
+.check-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
+.check-row + .check-row::before { content: ""; position: absolute; top: 0; left: 40px; right: 0; border-top: 1px solid var(--sep); }
+.check-row .row-main { min-width: 0; color: var(--label); text-decoration: none; }
+.check-row a.row-main:hover .row-title { color: var(--blue); }
+.check-row .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.check-form { display: contents; }
+.check { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--label3); background: transparent; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: transparent; transition: background .2s, border-color .2s, transform .15s; }
+.check .ic { width: 17px; height: 17px; stroke-width: 3; }
+.check:active { transform: scale(.88); }
+.check:hover { border-color: var(--blue); }
+.check.static { cursor: default; }
+.check-row.k-income .check:hover { border-color: var(--green); }
+.check-row.done .check { background: var(--blue); border-color: var(--blue); color: #fff; }
+.check-row.done.k-income .check { background: var(--green); border-color: var(--green); }
+.check-row.done .row-title { color: var(--label2); }
+.check-row.done .row-amt { color: var(--label2); }
+.check-row.overdue .check { border-color: var(--orange); }
+.check-row.overdue .row-sub { color: var(--orange-text); }
+.check-row.done .check .ic { animation: check-pop .35s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes check-pop { from { transform: scale(.3); opacity: 0; } }
+.hero-note { font-size: 13px; opacity: .85; margin-top: 6px; }
+.ring-carry { font-size: 11px; color: var(--label2); }
+.occ-head { text-align: center; margin: 0 0 16px; }
+.occ-name { font: 600 20px/1.2 var(--rounded); }
+
 /* ---------- iPhone ---------- */
 html { -webkit-tap-highlight-color: transparent; }
 a, button, label, summary, select, input, .seg, .legend li { touch-action: manipulation; }

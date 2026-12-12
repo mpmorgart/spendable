@@ -21,6 +21,7 @@
   'mail': '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 7.5 12 13l8.5-5.5"/>',
   'share': '<circle cx="8" cy="9" r="3"/><path d="M3 19a5 5 0 0 1 10 0"/><path d="M16 8v6M13 11h6"/>',
   'close': '<path d="M6 6l12 12M18 6 6 18"/>',
+  'check': '<path d="M6 12.5l4 4 8-9"/>',
   'wallet': '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="8" width="17" height="12" rx="3"/><circle cx="16" cy="14" r="1.2"/>',
 } %}
 
@@ -56,6 +57,33 @@
 </div>
 {%- endmacro %}
 
+{% macro check_row(i, when, overdue, can_write, next="/", csrf="") -%}
+{%- set verb = 'received' if i.kind == 'income' else 'paid' -%}
+<div class="check-row {% if i.done %}done{% endif %} {% if overdue %}overdue{% endif %} k-{{ i.kind }}">
+  {% if can_write %}
+  <form method="post" action="/done/toggle" data-ajax class="check-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="kind" value="{{ i.kind }}"><input type="hidden" name="ref" value="{{ i.ref_id }}">
+    <input type="hidden" name="due" value="{{ i.date.isoformat() }}"><input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="check" aria-pressed="{{ 'true' if i.done else 'false' }}"
+            aria-label="{{ 'Mark ' ~ i.name ~ ' as not ' ~ verb if i.done else 'Mark ' ~ i.name ~ ' ' ~ verb }}">{{ icon('check') }}</button>
+  </form>
+  <a class="row-main" href="/done?kind={{ i.kind }}&amp;ref={{ i.ref_id }}&amp;due={{ i.date.isoformat() }}&amp;next={{ next }}" data-sheet>
+  {% else %}
+  <span class="check static" aria-hidden="true">{{ icon('check') }}</span>
+  <span class="row-main">
+  {% endif %}
+    <span class="row-title">{{ i.name }}{% if i.kind == 'income' %} <span class="pill ok">Payday</span>{% endif %}{% if i.note %} <span class="pill">{{ i.note }}</span>{% endif %}</span>
+    <span class="row-sub">
+      {%- if i.done -%}{{ verb | capitalize }}{% if i.amount != i.scheduled %} · {{ 'expected' if i.kind == 'income' else 'scheduled' }} {{ i.scheduled | money }}{% endif %} · {{ when }}
+      {%- elif overdue -%}Not marked paid · was due {{ when }}
+      {%- else -%}{{ when }}{% if i.estimated %} · estimate{% endif %}{%- endif -%}
+    </span>
+  {% if can_write %}</a>{% else %}</span>{% endif %}
+  <span class="row-amt {% if i.kind == 'income' %}pos{% endif %}">{% if i.estimated %}≈ {% endif %}{{ i.amount | money }}</span>
+</div>
+{%- endmacro %}
+
 {% macro rings(chart, id) -%}
 <div class="rings" id="{{ id }}">
   {% for r in chart['items'] %}
@@ -72,6 +100,7 @@
     <span class="ring-pct">{{ r.pct | round | int }}%</span>
     <span class="ring-name">{{ r.label }}</span>
     <span class="ring-sub {% if r.left < 0 %}neg{% endif %}">{% if r.left < 0 %}{{ (-r.left) | money }} over{% else %}{{ r.left | money }} left{% endif %}</span>
+    {% if r.carry %}<span class="ring-carry">{{ '+' if r.carry > 0 }}{{ r.carry | money }} rolled over</span>{% endif %}
   </div>
   {% else %}
   <p class="empty">Add spending categories to see budget rings.</p>

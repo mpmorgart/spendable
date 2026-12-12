@@ -80,3 +80,57 @@ def test_payoff():
     assert av.months and sn.months
     assert av.total_interest <= sn.total_interest
     assert av.order[0] == "A"
+
+
+def _occ(kind, ref_id, due, amount):
+    return NS(kind=kind, ref_id=ref_id, due_date=due, amount=Decimal(amount), done_on=due, principal=None)
+
+
+def test_paid_bill_uses_actual_amount_and_tracks_whats_left():
+    pay = NS(id=1, name="Job", amount=Decimal("2000"), frequency="biweekly", start_date=D(2026, 3, 6),
+             second_day=None, active=True)
+    rent = NS(id=1, name="Rent", amount=Decimal("900"), frequency="monthly", next_due=D(2026, 1, 10),
+              autopay=False, active=True)
+    power = NS(id=2, name="Power", amount=Decimal("80"), frequency="monthly", next_due=D(2026, 1, 15),
+               autopay=True, active=True)
+    data = _data(paychecks=[pay], bills=[rent, power], occurrences=[_occ("bill", 2, D(2026, 3, 15), "96.40")])
+    p = budget.current_period(data, D(2026, 3, 16))
+    assert p.bills_total == Decimal("996.40")      # power actually cost 96.40
+    assert [i.name for i in p.bills_open] == ["Rent"]
+    assert p.left_to_pay == Decimal("900.00")
+    assert [i.name for i in p.overdue] == ["Rent"]  # due the 10th, not marked paid
+    power_line = next(i for i in p.bills if i.name == "Power")
+    assert power_line.done and power_line.scheduled == Decimal("80.00")
+
+
+def test_variable_pay_uses_actuals_then_recent_average():
+    pay = NS(id=1, name="Shifts", amount=Decimal("1000"), frequency="weekly", start_date=D(2026, 3, 6),
+             second_day=None, active=True, variable=True)
+    logged = [_occ("income", 1, D(2026, 2, 20), "900"), _occ("income", 1, D(2026, 2, 27), "1200"),
+              _occ("income", 1, D(2026, 3, 6), "1050")]
+    data = _data(paychecks=[pay], occurrences=logged)
+    now = budget.current_period(data, D(2026, 3, 7))
+    assert now.income_total == Decimal("1050.00") and not now.income[0].estimated
+    nxt = budget.forecast(data, D(2026, 3, 7), 2)[1]
+    assert nxt.income_total == Decimal("1050.00")  # average of 900, 1200, 1050
+    assert nxt.income[0].estimated
+
+
+def test_rollover_carries_leftovers_and_overspending():
+    pay = NS(id=1, name="Job", amount=Decimal("1000"), frequency="biweekly", start_date=D(2026, 3, 6),
+             second_day=None, active=True)
+    food = NS(id=7, name="Food", kind="spending", alloc_type="fixed", alloc_value=Decimal("200"), active=True,
+              rollover=True, rollover_since=D(2026, 2, 6))
+    fun = NS(id=8, name="Fun", kind="spending", alloc_type="fixed", alloc_value=Decimal("100"), active=True,
+             rollover=False, rollover_since=None)
+    txns = [NS(id=1, date=D(2026, 2, 10), amount=Decimal("150"), category_id=7),   # 50 left
+            NS(id=2, date=D(2026, 2, 21), amount=Decimal("230"), category_id=7),   # 30 over
+            NS(id=3, date=D(2026, 2, 21), amount=Decimal("10"), category_id=8)]    # no rollover
+    data = _data(paychecks=[pay], categories=[food, fun], transactions=txns)
+    p = budget.current_period(data, D(2026, 3, 9))
+    food_line = next(c for c in p.categories if c.id == 7)
+    fun_line = next(c for c in p.categories if c.id == 8)
+    assert food_line.carry == Decimal("20.00")          # +50 then -30
+    assert food_line.available == Decimal("220.00")
+    assert fun_line.carry == 0
+    assert p.available_to_spend == Decimal("1020.00")    # 1000 income + 20 carried, nothing spent yet

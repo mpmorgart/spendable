@@ -21,7 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Bill, Category, Debt, Paycheck, Transaction
+from .models import Bill, Category, Debt, Occurrence, Paycheck, Transaction
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -54,6 +54,8 @@ MONTHLY_FACTOR = {
 
 def monthly_equivalent(amount, frequency: str) -> Decimal:
     return money(Decimal(amount) * MONTHLY_FACTOR.get(frequency, Decimal(0)))
+
+
 _INTERVAL_MONTHS = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
 
 
@@ -148,6 +150,22 @@ class LedgerData:
     debts: list[Debt]
     categories: list[Category]
     transactions: list[Transaction]
+    occurrences: list[Occurrence] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.done: dict[tuple[str, int, dt.date], Occurrence] = {
+            (o.kind, o.ref_id, o.due_date): o for o in self.occurrences
+        }
+        self._estimates: dict[int, Decimal] = {}
+
+    def paycheck_estimate(self, p: Paycheck) -> Decimal:
+        """Expected amount of a variable paycheck: the average of its last three logged paydays."""
+        if p.id not in self._estimates:
+            logged = sorted((o for o in self.occurrences if o.kind == "income" and o.ref_id == p.id),
+                            key=lambda o: o.due_date)[-3:]
+            self._estimates[p.id] = (money(sum((o.amount for o in logged), ZERO) / len(logged))
+                                     if logged else money(p.amount))
+        return self._estimates[p.id]
 
 
 def load_ledger(db: Session, owner_id: int) -> LedgerData:
@@ -160,6 +178,7 @@ def load_ledger(db: Session, owner_id: int) -> LedgerData:
         debts=all_(Debt),
         categories=all_(Category),
         transactions=all_(Transaction),
+        occurrences=all_(Occurrence),
     )
 
 
@@ -173,6 +192,14 @@ class LineItem:
     amount: Decimal
     ref_id: int | None = None
     note: str = ""
+    kind: str = ""          # income | bill | debt
+    done: bool = False      # paid (bills, debts) or received (income)
+    scheduled: Decimal = ZERO
+    estimated: bool = False  # variable pay not logged yet
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.ref_id}:{self.date.isoformat()}"
 
 
 @dataclass
@@ -182,10 +209,16 @@ class CategoryLine:
     kind: str
     allocated: Decimal
     spent: Decimal = ZERO
+    carry: Decimal = ZERO  # leftover (or overspending) rolled over from earlier periods
+    rollover: bool = False
+
+    @property
+    def available(self) -> Decimal:
+        return self.allocated + self.carry
 
     @property
     def remaining(self) -> Decimal:
-        return self.allocated - self.spent
+        return self.available - self.spent
 
 
 @dataclass
@@ -221,6 +254,24 @@ class Period:
         return sum((c.allocated for c in self.categories if c.kind == "spending"), ZERO)
 
     @property
+    def carry_total(self) -> Decimal:
+        """Money rolled over into spending envelopes from earlier periods."""
+        return sum((c.carry for c in self.categories if c.kind == "spending"), ZERO)
+
+    @property
+    def bills_open(self) -> list[LineItem]:
+        return [i for i in self.bills + self.debts if not i.done]
+
+    @property
+    def left_to_pay(self) -> Decimal:
+        return sum((i.amount for i in self.bills_open), ZERO)
+
+    @property
+    def overdue(self) -> list[LineItem]:
+        today = self.today or dt.date.today()
+        return [i for i in self.bills_open if i.date < today]
+
+    @property
     def obligations_total(self) -> Decimal:
         return self.bills_total + self.debts_total + self.savings_total
 
@@ -235,7 +286,7 @@ class Period:
 
     @property
     def available_to_spend(self) -> Decimal:
-        return self.spendable - self.spent
+        return self.spendable + self.carry_total - self.spent
 
     @property
     def days_left(self) -> int:
@@ -306,7 +357,11 @@ def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date)
         if not p.active:
             continue
         for d in occurrences(p.frequency, p.start_date, start, end, p.second_day):
-            period.income.append(LineItem(p.name, d, money(p.amount), p.id))
+            rec = data.done.get(("income", p.id, d))
+            expected = data.paycheck_estimate(p) if getattr(p, "variable", False) else money(p.amount)
+            amount = money(rec.amount) if rec else expected
+            period.income.append(LineItem(p.name, d, amount, p.id, kind="income", done=rec is not None,
+                                          scheduled=expected, estimated=bool(getattr(p, "variable", False)) and rec is None))
             paycheck_count += 1
 
     for b in data.bills:
@@ -314,14 +369,20 @@ def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date)
             continue
         for d in occurrences(b.frequency, b.next_due, start, end):
             note = "autopay" if b.autopay else ""
-            period.bills.append(LineItem(b.name, d, money(b.amount), b.id, note))
+            rec = data.done.get(("bill", b.id, d))
+            period.bills.append(LineItem(b.name, d, money(rec.amount) if rec else money(b.amount), b.id, note,
+                                         kind="bill", done=rec is not None, scheduled=money(b.amount)))
 
     for debt in data.debts:
-        if not debt.active or debt.balance <= 0:
+        if not debt.active:
             continue
         payment = min(money(debt.min_payment + (debt.extra_payment or ZERO)), money(debt.balance))
         for d in occurrences("monthly", debt.next_due, start, end):
-            period.debts.append(LineItem(debt.name, d, payment, debt.id))
+            rec = data.done.get(("debt", debt.id, d))
+            if rec is None and debt.balance <= 0:
+                continue
+            period.debts.append(LineItem(debt.name, d, money(rec.amount) if rec else payment, debt.id,
+                                         kind="debt", done=rec is not None, scheduled=payment))
 
     for c in data.categories:
         if not c.active:
@@ -330,7 +391,7 @@ def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date)
             allocated = money(period.income_total * c.alloc_value / 100)
         else:
             allocated = money(c.alloc_value * paycheck_count)
-        period.categories.append(CategoryLine(c.id, c.name, c.kind, allocated))
+        period.categories.append(CategoryLine(c.id, c.name, c.kind, allocated, rollover=bool(getattr(c, "rollover", False))))
 
     by_cat = {c.id: c for c in period.categories}
     for t in data.transactions:
@@ -347,13 +408,55 @@ def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date)
     return period
 
 
+def bounds_between(data: LedgerData, since: dt.date, before: dt.date) -> list[tuple[dt.date, dt.date]]:
+    """Pay periods that start on or after `since` and end before `before`."""
+    if since >= before:
+        return []
+    dates = [d for d in pay_dates(data, since, before) if d < before]
+    if not dates:
+        out, s = [], since.replace(day=1)
+        if s < since:
+            s = _add_months(s, 1)
+        while _add_months(s, 1) <= before:
+            out.append((s, _add_months(s, 1) - dt.timedelta(days=1)))
+            s = _add_months(s, 1)
+        return out
+    edges = dates + [before]
+    return [(edges[i], edges[i + 1] - dt.timedelta(days=1)) for i in range(len(dates))]
+
+
+def apply_rollover(data: LedgerData, period: Period) -> None:
+    """Fill in each rollover envelope's carry: the sum of what was left (or
+    overspent) in every pay period since rollover was turned on."""
+    lines = [c for c in period.categories if c.rollover]
+    if not lines:
+        return
+    cats = {c.id: c for c in data.categories}
+    since = min((cats[c.id].rollover_since or period.start) for c in lines)
+    for s, e in bounds_between(data, since, period.start):
+        past = build_period(data, s, e, period.today or s)
+        by_id = {c.id: c for c in past.categories}
+        for line in lines:
+            start = cats[line.id].rollover_since or period.start
+            old = by_id.get(line.id)
+            if old is not None and s >= start:
+                line.carry += old.allocated - old.spent
+
+
 def current_period(data: LedgerData, today: dt.date) -> Period:
     (start, end), = period_bounds(data, today, 1)
-    return build_period(data, start, end, today)
+    period = build_period(data, start, end, today)
+    apply_rollover(data, period)
+    return period
 
 
 def forecast(data: LedgerData, today: dt.date, count: int = 6) -> list[Period]:
-    return [build_period(data, s, e, today) for s, e in period_bounds(data, today, count)]
+    """Upcoming periods. Rollover is shown for the current period only: future
+    leftovers depend on spending that hasn't happened yet."""
+    periods = [build_period(data, s, e, today) for s, e in period_bounds(data, today, count)]
+    if periods:
+        apply_rollover(data, periods[0])
+    return periods
 
 
 # ---------------------------------------------------------------------------

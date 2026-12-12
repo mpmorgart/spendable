@@ -82,10 +82,11 @@ def rings(p: Period, colors: dict[int, str]) -> dict:
     for c in p.categories:
         if c.kind != "spending":
             continue
-        pct = float(c.spent / c.allocated * 100) if c.allocated > 0 else (100.0 if c.spent > 0 else 0.0)
+        pct = float(c.spent / c.available * 100) if c.available > 0 else (100.0 if c.spent > 0 else 0.0)
         out.append({
             "label": c.name, "color": colors.get(c.id, "other"), "pct": round(max(pct, 0), 1),
-            "spent": _f(c.spent), "allocated": _f(c.allocated), "left": _f(c.remaining),
+            "spent": _f(c.spent), "allocated": _f(c.available), "left": _f(c.remaining),
+            "carry": _f(c.carry) if c.rollover else None,
         })
     return {"type": "rings", "items": out}
 

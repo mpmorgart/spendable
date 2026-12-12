@@ -69,6 +69,7 @@ class Spec:
     sort: Callable[[Any], Any]
     intro: str = ""
     validate: Callable[[dict], None] | None = None
+    on_save: Callable[[Any, dict, Session, Ledger], None] | None = None
 
 
 def _validate_category(values: dict) -> None:
@@ -76,10 +77,23 @@ def _validate_category(values: dict) -> None:
         raise FormError("A percentage allocation cannot exceed 100.")
 
 
+def _rollover_start(obj, values: dict, db: Session, ledger: Ledger) -> None:
+    """Rollover counts from the pay period in which it was switched on."""
+    if values.get("rollover") and not obj.rollover_since:
+        data = budget.load_ledger(db, ledger.owner_id)
+        (start, _), = budget.period_bounds(data, user_today(ledger), 1)
+        obj.rollover_since = start
+    elif not values.get("rollover"):
+        obj.rollover_since = None
+
+
 def _paycheck_row(o, c):
-    return {"title": o.name, "amount": budget.money(o.amount),
-            "subtitle": f"{budget.PAYCHECK_FREQUENCIES.get(o.frequency, o.frequency)} · next {nice_date(c['next'].get(o.id, o.start_date), c['today'])}",
-            "muted": not o.active, "dot": c["colors"].get(o.id)}
+    amount = c["estimates"].get(o.id, budget.money(o.amount))
+    sub = f"{budget.PAYCHECK_FREQUENCIES.get(o.frequency, o.frequency)} · next {nice_date(c['next'].get(o.id, o.start_date), c['today'])}"
+    if o.variable:
+        sub = f"Varies · about ${amount:,.2f} · " + sub.split(" · ", 1)[1]
+    return {"title": o.name, "amount": amount, "subtitle": sub,
+            "badge": "Varies" if o.variable else None, "muted": not o.active, "dot": c["colors"].get(o.id)}
 
 
 def _bill_row(o, c):
@@ -99,6 +113,8 @@ def _debt_row(o, c):
 
 def _category_row(o, c):
     alloc = f"{o.alloc_value}% of income" if o.alloc_type == "percent" else f"${budget.money(o.alloc_value):,.2f} per paycheck"
+    if o.rollover:
+        alloc += " · rolls over"
     return {"title": o.name, "amount": None, "subtitle": f"{o.kind.title()} · {alloc}",
             "badge": "Savings" if o.kind == "savings" else None, "muted": not o.active,
             "dot": c["colors"].get(o.id)}
@@ -121,6 +137,9 @@ SPECS: dict[str, Spec] = {
             F("start_date", "A pay date", "date", help="Any past or upcoming pay date on this schedule."),
             F("second_day", "Second pay day of month", "int", required=False, min=1, max=31,
               help="Only for twice-a-month pay. Leave blank for 15 days after the first."),
+            F("variable", "Amount varies", "bool", default=False,
+              help="For hourly, overtime or commission pay. Log each payday's actual amount; until you do, "
+                   "it's estimated from your last three paydays."),
             F("active", "Active", "bool", default=True),
         ],
         row=_paycheck_row, sort=lambda o: (not o.active, o.name.lower()),
@@ -165,10 +184,13 @@ SPECS: dict[str, Spec] = {
             F("alloc_type", "Allocation", "select",
               options={"fixed": "Per paycheck", "percent": "% of income"}, default="fixed"),
             F("alloc_value", "Amount or percent", "decimal", min=Decimal(0), max=Decimal(1000000), placeholder="0"),
+            F("rollover", "Roll over leftovers", "bool", default=False,
+              help="Money left at the end of a pay period carries into the next one; overspending is taken "
+                   "out of the next one."),
             F("active", "Active", "bool", default=True),
         ],
         row=_category_row, sort=lambda o: (not o.active, o.kind, o.name.lower()),
-        validate=_validate_category,
+        validate=_validate_category, on_save=_rollover_start,
     ),
     "transactions": Spec(
         key="transactions", model=Transaction, title="Expenses", singular="Expense", icon="card",
@@ -276,14 +298,17 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
     cats = _categories(db, ledger.owner_id)
     cat_colors = charts.color_map([c.id for c in cats])
     ctx: dict[str, Any] = {"today": today, "cat_names": {c.id: c.name for c in cats}, "colors": {},
-                           "payoff": {}, "next": {}}
+                           "payoff": {}, "next": {}, "estimates": {}}
     extra: dict[str, Any] = {}
     active = [o for o in items if getattr(o, "active", True)]
 
     if spec.key == "paychecks":
         ctx["colors"] = charts.color_map([o.id for o in items])
         ctx["next"] = _next_dates(items, "start_date", lambda o: o.frequency, today)
-        monthly = [(o.name, budget.monthly_equivalent(o.amount, o.frequency), ctx["colors"][o.id]) for o in active]
+        data = budget.load_ledger(db, ledger.owner_id)
+        ctx["estimates"] = {o.id: data.paycheck_estimate(o) for o in items if o.variable}
+        monthly = [(o.name, budget.monthly_equivalent(ctx["estimates"].get(o.id, o.amount), o.frequency),
+                    ctx["colors"][o.id]) for o in active]
         extra["chart"] = charts.donut(monthly, "Per month")
         extra["chart_title"] = "Monthly income by source"
     elif spec.key == "bills":
@@ -310,7 +335,7 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
         ctx["colors"] = cat_colors
         data = budget.load_ledger(db, ledger.owner_id)
         period = budget.current_period(data, today)
-        extra["chart"] = charts.donut([(c.name, c.allocated, cat_colors.get(c.id, "other")) for c in period.categories],
+        extra["chart"] = charts.donut([(c.name, c.available, cat_colors.get(c.id, "other")) for c in period.categories],
                                       "This period")
         extra["chart_title"] = "How this pay period is budgeted"
     elif spec.key == "transactions":
@@ -373,6 +398,8 @@ def _register(spec: Spec) -> None:
             return render(request, "finance/form.html",
                           _form_ctx(spec, db, ledger, values=dict(form), errors=[str(exc)]), 400)
         obj = spec.model(owner_id=ledger.owner_id, **values)
+        if spec.on_save:
+            spec.on_save(obj, values, db, ledger)
         if spec.key == "transactions":
             obj.created_by = ledger.auth.user.id
         db.add(obj)
@@ -402,6 +429,8 @@ def _register(spec: Spec) -> None:
                           _form_ctx(spec, db, ledger, obj=obj, values=dict(form), errors=[str(exc)]), 400)
         for k, v in values.items():
             setattr(obj, k, v)
+        if spec.on_save:
+            spec.on_save(obj, values, db, ledger)
         audit(db, f"{spec.key}.updated", request, actor=ledger.auth.user,
               target_user_id=None if ledger.is_own else ledger.owner_id, detail=f"id={obj.id}")
         db.commit()
@@ -410,6 +439,11 @@ def _register(spec: Spec) -> None:
     @router.post(base + "/{obj_id}/delete", dependencies=[Depends(csrf_protect)])
     def delete(obj_id: int, request: Request, ledger: Ledger = Depends(ledger_write), db: Session = Depends(get_db)):
         obj = _get_owned(db, spec, obj_id, ledger)
+        kind = {"paychecks": "income", "bills": "bill", "debts": "debt"}.get(spec.key)
+        if kind:
+            from .occurrences import delete_for
+
+            delete_for(db, ledger.owner_id, kind, obj.id)
         db.delete(obj)
         audit(db, f"{spec.key}.deleted", request, actor=ledger.auth.user,
               target_user_id=None if ledger.is_own else ledger.owner_id, detail=f"id={obj_id}")
@@ -433,6 +467,13 @@ def _greeting(ledger: Ledger) -> str:
     return f"Good {part}, {ledger.auth.user.display_name.split()[0]}"
 
 
+def _checklist(period: budget.Period, today: dt.date) -> list[tuple[budget.LineItem, str, bool]]:
+    """Paychecks and payments this period: open items by date (overdue first), done ones last."""
+    items = period.income + period.bills + period.debts
+    items.sort(key=lambda i: (i.done, i.date, i.kind != "income"))
+    return [(i, nice_date(i.date, today), (not i.done and i.date < today and i.kind != "income")) for i in items]
+
+
 @router.get("/")
 def dashboard(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = Depends(get_db)):
     request.state.ledger = ledger
@@ -450,6 +491,7 @@ def dashboard(request: Request, ledger: Ledger = Depends(ledger_read), db: Sessi
         "period": period, "today": today, "greeting": _greeting(ledger),
         "recent": [(t, nice_date(t.date, today)) for t in recent],
         "upcoming": [(i, nice_date(i.date, today)) for i in period.bills_due_soon],
+        "checklist": _checklist(period, today),
         "categories": [c for c in cats if c.active],
         "cat_names": names, "colors": colors,
         "has_paychecks": bool(data.paychecks),
@@ -480,6 +522,6 @@ def plan(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = 
     avg = charts.donut([(lbl, v / n, col) for lbl, (v, col) in sums.items()], "Avg. paycheck",
                        sum((p.income_total for p in periods), Decimal(0)) / n)
     return render(request, "finance/plan.html", {
-        "periods": periods, "count": count, "bars": charts.plan_bars(periods), "avg_chart": avg,
+        "periods": periods, "count": count, "bars": charts.plan_bars(periods), "avg_chart": avg, "today": today,
         "shortfalls": sum(1 for p in periods if p.is_shortfall or p.unallocated < 0),
     })

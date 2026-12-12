@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="sheet-content">
+  <form method="post" action="/done" class="form">
+    <div class="sheet-bar">
+      <a class="sheet-cancel" href="{{ next }}" data-close>Cancel</a>
+      <h1 class="sheet-title">{{ title }}</h1>
+      <button type="submit" class="sheet-done">Save</button>
+    </div>
+    {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="ref" value="{{ item.id }}">
+    <input type="hidden" name="due" value="{{ due.isoformat() }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="occ-head">
+      <p class="occ-name">{{ item.name }}</p>
+      <p class="muted">{{ 'Payday' if kind == 'income' else 'Due' }} {{ due_label }} · {{ 'expected' if kind == 'income' else 'scheduled' }} {{ scheduled | money }}</p>
+    </div>
+    <div class="group">
+      <label class="cell"><span class="cell-label">{{ amount_label }}</span>
+        <input type="text" inputmode="decimal" name="amount" value="{{ values.get('amount', '') }}" required autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">{{ date_label }}</span>
+        <input type="date" name="done_on" value="{{ values.get('done_on', '') }}" required></label>
+      <label class="cell stacked"><span class="cell-label">Note</span>
+        <input type="text" name="note" value="{{ values.get('note', '') }}" maxlength="200" placeholder="Optional" autocomplete="off"></label>
+    </div>
+    {% if kind == 'debt' %}<p class="cell-help">The balance goes down by the payment minus about a month's interest. Update the balance from your statement any time.</p>{% endif %}
+    <button type="submit" class="btn primary wide no-sheet">Save</button>
+  </form>
+  {% if occ %}
+  <form method="post" action="/done/toggle" class="delete-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="ref" value="{{ item.id }}">
+    <input type="hidden" name="due" value="{{ due.isoformat() }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn wide danger-tint">Mark as not {{ 'received' if kind == 'income' else 'paid' }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

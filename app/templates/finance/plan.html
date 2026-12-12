@@ -48,9 +48,9 @@
     {{ ui.icon('chevron', 'chev') }}
   </summary>
   <div class="grid3">
-    <div><h3>Income</h3><div class="list flush">{% for i in p.income %}<div class="row static"><span class="row-main"><span class="row-title">{{ i.name }}</span><span class="row-sub">{{ i.date.strftime('%b %-d') }}</span></span><span class="row-amt pos">{{ i.amount | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
-    <div><h3>Bills &amp; debts</h3><div class="list flush">{% for i in (p.bills + p.debts) | sort(attribute='date') %}<div class="row static"><span class="row-main"><span class="row-title">{{ i.name }}</span><span class="row-sub">{{ i.date.strftime('%b %-d') }}</span></span><span class="row-amt">{{ i.amount | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
-    <div><h3>Budget</h3><div class="list flush">{% for c in p.categories %}<div class="row static"><span class="row-main"><span class="row-title">{{ c.name }}</span><span class="row-sub">{{ c.kind | title }}</span></span><span class="row-amt">{{ c.allocated | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
+    <div><h3>Income</h3><div class="list flush checklist">{% for i in p.income %}{{ ui.check_row(i, i.date.strftime('%b %-d'), False, ledger.can_write, '/plan', csrf_token) }}{% else %}<p class="empty">None</p>{% endfor %}</div></div>
+    <div><h3>Bills &amp; debts</h3><div class="list flush checklist">{% for i in (p.bills + p.debts) | sort(attribute='date') %}{{ ui.check_row(i, i.date.strftime('%b %-d'), (not i.done and i.date < today), ledger.can_write, '/plan', csrf_token) }}{% else %}<p class="empty">None</p>{% endfor %}</div></div>
+    <div><h3>Budget</h3><div class="list flush">{% for c in p.categories %}<div class="row static"><span class="row-main"><span class="row-title">{{ c.name }}</span><span class="row-sub">{{ c.kind | title }}{% if c.carry %} · {{ '+' if c.carry > 0 }}{{ c.carry | money }} rolled over{% endif %}</span></span><span class="row-amt">{{ c.available | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
   </div>
 </details>
 {% endfor %}
