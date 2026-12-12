@@ -28,6 +28,8 @@ def _money(v) -> str:
 templates.env.filters["money"] = _money
 templates.env.globals["app_name"] = lambda: get_settings().app_name
 templates.env.globals["ALL_PERMISSIONS"] = ALL_PERMISSIONS
+# When the page was made: shown in the offline banner when the page comes from this device's cache.
+templates.env.globals["rendered_at"] = lambda: dt.datetime.now(dt.UTC).isoformat()
 
 FLASH_COOKIE = "ft_flash"
 

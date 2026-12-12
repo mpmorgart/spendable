@@ -71,6 +71,54 @@ def run_once(now_utc: dt.datetime | None = None) -> int:
     return sent
 
 
+PUSH_HOURS = range(8, 21)  # local time: no notifications at night
+PUSH_PER_RUN = 3
+
+
+def push_alerts(now_utc: dt.datetime | None = None) -> int:
+    """Push each new alert once to every device a user turned notifications on for."""
+    from . import alerts, budget, push
+    from .crypto import keyring
+    from .models import PushSubscription, SentAlert
+
+    now_utc = now_utc or dt.datetime.now(dt.UTC)
+    pushed = 0
+    with SessionLocal() as db:
+        subs_by_user: dict[int, list] = {}
+        for sub in db.scalars(select(PushSubscription)):
+            subs_by_user.setdefault(sub.user_id, []).append(sub)
+        for user_id, subs in subs_by_user.items():
+            user = db.get(User, user_id)
+            if user is None or not user.is_active or user.push_alerts is False:
+                continue
+            try:
+                local = now_utc.astimezone(ZoneInfo(user.timezone or "UTC"))
+            except Exception:  # noqa: BLE001
+                local = now_utc
+            if local.hour not in PUSH_HOURS:
+                continue
+            try:
+                found = alerts.for_ledger(budget.load_ledger(db, user.id), local.date())
+                seen = set(db.scalars(select(SentAlert.key_bidx).where(SentAlert.user_id == user.id)))
+                fresh = [(a, keyring().blind_index(a.key, "alert.key")) for a in found]
+                fresh = [(a, k) for a, k in fresh if k not in seen]
+                for a, k in fresh[:PUSH_PER_RUN]:
+                    if any([push.send(db, s, a.title, a.body, a.url, a.key) for s in subs]):
+                        pushed += 1
+                    db.add(SentAlert(user_id=user.id, key_bidx=k))
+                    subs = [s for s in subs if s not in db.deleted]
+                db.commit()
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.exception("Push alerts failed for user id=%s", user_id)
+        # Forget alerts older than 60 days.
+        cutoff = now_utc - dt.timedelta(days=60)
+        for old in db.scalars(select(SentAlert).where(SentAlert.sent_at < cutoff)):
+            db.delete(old)
+        db.commit()
+    return pushed
+
+
 def snapshot_net_worth(now_utc: dt.datetime | None = None) -> int:
     """Record each user's net worth for their local today, so the chart fills in
     even on days nobody opens the app."""
@@ -100,6 +148,8 @@ def main() -> None:
     interval = get_settings().email_check_interval_minutes
     sched = BlockingScheduler(timezone="UTC")
     sched.add_job(run_once, "interval", minutes=interval, next_run_time=dt.datetime.now(dt.UTC),
+                  max_instances=1, coalesce=True)
+    sched.add_job(push_alerts, "interval", minutes=15, next_run_time=dt.datetime.now(dt.UTC),
                   max_instances=1, coalesce=True)
     sched.add_job(snapshot_net_worth, "interval", hours=6, next_run_time=dt.datetime.now(dt.UTC),
                   max_instances=1, coalesce=True)

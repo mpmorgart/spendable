@@ -16,6 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="{{ app_name() }}">
   <meta name="format-detection" content="telephone=no">
+  <meta name="rendered-at" content="{{ rendered_at() }}">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
@@ -80,8 +81,10 @@
   {% if user %}
   <header class="toolbar">
     <span class="toolbar-title">{{ self.title() or app_name() }}</span>
+    <span class="sync-pill" id="sync-pill" hidden></span>
     {% if ledger %}<span class="live" id="live" title="Updates appear automatically"><span class="live-dot"></span><span class="live-text">Live</span></span>{% endif %}
   </header>
+  <div class="offline-banner" id="offline-banner" role="status" hidden>You're offline. Showing what was saved on <span class="ob-time">this device</span>. New expenses are kept and sent when you're back online.</div>
   {% if ledger and not ledger.is_own %}
   <div class="banner">{{ ui.icon('share') }} You're viewing <strong>{{ ledger.owner.display_name }}</strong>'s finances{% if not ledger.can_write %} · view only{% endif %}</div>
   {% endif %}

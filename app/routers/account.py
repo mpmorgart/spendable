@@ -13,7 +13,7 @@ from ..config import get_settings
 from ..crypto import email_index
 from ..db import get_db
 from ..emailer import EmailNotConfigured, send_recap, send_summary
-from ..models import LedgerShare, User, UserSession
+from ..models import LedgerShare, PushSubscription, User, UserSession
 from ..permissions import FINANCE_SHARE
 from ..security import (
     Auth,
@@ -44,6 +44,7 @@ def account_page(request: Request, auth: Auth = Depends(current_auth), db: Sessi
         "sessions": sessions, "shares": shares, "timezones": TIMEZONES,
         "current_hash": auth.session.token_hash,
         "require_2fa": get_settings().require_2fa_for_all,
+        "push_devices": list(db.scalars(select(PushSubscription).where(PushSubscription.user_id == auth.user.id))),
     })
 
 

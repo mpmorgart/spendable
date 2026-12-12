@@ -41,6 +41,37 @@
   </form>
 </div>
 
+<div data-push>
+  <h2 class="section-title">Notifications</h2>
+  <div class="group">
+    <div class="cell push-cell"><span>This device</span><span class="push-state cell-value">Checking…</span></div>
+  </div>
+  <div class="btn-row">
+    <button type="button" class="btn primary" data-push-enable hidden>{{ ui.icon('bell') }}<span>Turn on notifications</span></button>
+    <button type="button" class="btn" data-push-disable hidden><span>Turn off on this device</span></button>
+  </div>
+  <form method="post" action="/push/settings" class="mt-s">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="group">
+      <label class="cell switch-cell"><span>Budget alerts <span class="cell-sub">Spending ahead of pace, envelopes over budget, bills due or overdue</span></span>
+        <input type="checkbox" class="switch" role="switch" name="push_alerts" data-autosubmit {% if user.push_alerts != False %}checked{% endif %}></label>
+    </div>
+  </form>
+  <p class="cell-help">Sent between 8 AM and 9 PM your time, once per alert. Notifications can show amounts on your lock screen; you can hide previews in your phone's notification settings.</p>
+  {% if push_devices %}
+  <div class="list">
+    {% for d in push_devices %}
+    <div class="row"><span class="row-main"><span class="row-title">{{ d.label }}</span><span class="row-sub">Since {{ d.created_at.strftime('%b %-d, %Y') }}</span></span>
+      <form method="post" action="/push/{{ d.id }}/delete"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="link danger">Remove</button></form></div>
+    {% endfor %}
+  </div>
+  <form method="post" action="/push/test" class="mt-s">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn">{{ ui.icon('bell') }}<span>Send a test notification</span></button>
+  </form>
+  {% endif %}
+</div>
+
 <div>
   <h2 class="section-title">Security</h2>
   <div class="list">

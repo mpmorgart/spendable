@@ -68,6 +68,7 @@ class User(Base):
     last_weekly_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_weekly_date"))
     last_monthly_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_monthly_date"))
     last_alert_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_alert_date"))
+    push_alerts: Mapped[bool | None] = mapped_column(EncryptedBool("users.push_alerts"))
 
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
@@ -316,6 +317,31 @@ def _bump_ledger_versions(session, flush_context, instances):
                 session.add(LedgerVersion(owner_id=owner_id, version=1))
             else:
                 row.version = (row.version or 0) + 1
+
+
+class PushSubscription(Base):
+    """A browser or installed app that accepts push notifications for a user."""
+
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(EncryptedString("push_subscriptions.endpoint"))
+    endpoint_bidx: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    p256dh: Mapped[str] = mapped_column(EncryptedString("push_subscriptions.p256dh"))
+    auth: Mapped[str] = mapped_column(EncryptedString("push_subscriptions.auth"))
+    label: Mapped[str] = mapped_column(EncryptedString("push_subscriptions.label"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
+
+
+class SentAlert(Base):
+    """Alerts already pushed, so each one is sent once. The key is stored as a keyed hash."""
+
+    __tablename__ = "sent_alerts"
+    __table_args__ = (UniqueConstraint("user_id", "key_bidx"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    key_bidx: Mapped[str] = mapped_column(String(64))
+    sent_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
 
 
 class AppSetting(Base):

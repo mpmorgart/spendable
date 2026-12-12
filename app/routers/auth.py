@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..crypto import email_index
 from ..db import get_db
-from ..models import Role, User, UserSession, utcnow
+from ..models import PushSubscription, Role, User, UserSession, utcnow
 from ..permissions import ADMIN_ROLE
 from ..security import (
     SESSION_COOKIE,
@@ -258,12 +258,21 @@ def twofa_submit(request: Request, code: str = Form(""), db: Session = Depends(g
 
 
 @router.post("/logout")
-def logout(request: Request, db: Session = Depends(get_db), _=Depends(csrf_protect)):
+def logout(request: Request, push_endpoint: str = Form(""), db: Session = Depends(get_db),
+           _=Depends(csrf_protect)):
     auth = load_session(db, request, allow_pending_2fa=True)
     if auth:
+        if push_endpoint:  # a signed-out device stops getting this person's notifications
+            from .push import endpoint_index
+
+            sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint_bidx == endpoint_index(push_endpoint)))
+            if sub is not None and sub.user_id == auth.user.id:
+                db.delete(sub)
         audit(db, "logout", request, actor=auth.user)
         db.delete(auth.session)
         db.commit()
     resp = redirect("/login", "You have been signed out.")
     clear_session_cookie(resp)
+    # Wipe pages and queued data this browser kept for offline use.
+    resp.headers["Clear-Site-Data"] = '"cache", "storage"'
     return resp

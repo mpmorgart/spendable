@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Offline{% endblock %}
+{% block content %}
+<div class="empty-state offline-page">
+  {{ ui.icon('wallet') }}
+  <h1>You're offline</h1>
+  <p>This page wasn't saved on this device yet. Pages you've opened before still work offline, and expenses you add are saved here and sent when you're back online.</p>
+  <a class="btn primary" href="/">Try again</a>
+</div>
+{% endblock %}

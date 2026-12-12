@@ -389,9 +389,23 @@
   document.addEventListener('submit', async (e) => {
     const form = e.target;
     if (form.dataset.confirm && !confirm(form.dataset.confirm)) { e.preventDefault(); return; }
+    if (new URL(form.action, location.href).pathname === '/logout' && !form.dataset.ready) {
+      e.preventDefault();
+      await beforeLogout(form);
+      return;
+    }
     const inSheet = !!(sheet && sheet.contains(form));
+    if (!navigator.onLine && form.method.toLowerCase() === 'post' && queueable(form) && !inSheet
+        && !form.hasAttribute('data-ajax')) {
+      // Full-page new-expense form while offline: keep it on the device and go back to the list.
+      e.preventDefault();
+      await queueForm(form, false);
+      setTimeout(() => { location.href = '/transactions'; }, 1200);
+      return;
+    }
     if ((!inSheet && !form.hasAttribute('data-ajax')) || form.method.toLowerCase() !== 'post') return;
     e.preventDefault();
+    if (!navigator.onLine && queueable(form)) { await queueForm(form, inSheet); return; }
     const buttons = $$('button', form);
     buttons.forEach((b) => { b.disabled = true; });
     try {
@@ -413,7 +427,8 @@
         toast(errorText(doc), 'error');
       }
     } catch (_) {
-      toast("Couldn't reach the server. Check your connection and try again.", 'error');
+      if (queueable(form)) await queueForm(form, inSheet);
+      else toast("Couldn't reach the server. Check your connection and try again.", 'error');
     } finally {
       buttons.forEach((b) => { b.disabled = false; });
     }
@@ -472,7 +487,206 @@
     if (hiddenAt && Date.now() - hiddenAt > 3000 && document.body.hasAttribute('data-live')) refresh();
   });
 
+  /* ---------------- Offline ----------------
+   * The service worker keeps pages you've opened for offline viewing. New
+   * expenses made offline wait in this device's IndexedDB and are sent, with a
+   * fresh CSRF token, as soon as the connection is back. */
+  const QUEUE_PATHS = ['/transactions/new'];
+  const queueable = (form) => QUEUE_PATHS.includes(new URL(form.action, location.href).pathname);
+
+  function idb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('ft-offline', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function store(mode, fn) {
+    const db = await idb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('queue', mode);
+      const out = fn(tx.objectStore('queue'));
+      tx.oncomplete = () => resolve(out && out.result);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  const queuedItems = () => store('readonly', (s) => s.getAll());
+
+  async function queueForm(form, inSheet) {
+    const fields = [];
+    for (const [k, v] of new FormData(form).entries()) {
+      if (k === 'csrf_token' || (v instanceof File && !v.size)) continue;
+      fields.push([k, v instanceof File ? { blob: v, name: v.name } : v]);
+    }
+    try {
+      await store('readwrite', (s) => s.add({ action: new URL(form.action, location.href).pathname, fields, at: Date.now() }));
+    } catch (_) {
+      toast("You're offline and this couldn't be saved on the device.", 'error');
+      return;
+    }
+    toast("You're offline. Saved on this device; it'll be added when you're back online.");
+    if (inSheet) closeSheet();
+    if (form.hasAttribute('data-ajax')) form.reset();
+    syncBadge();
+  }
+
+  let flushing = false;
+  async function flushQueue() {
+    if (flushing || !navigator.onLine || !('indexedDB' in window)) return;
+    const token = $('input[name=csrf_token]')?.value;
+    if (!token) return;
+    flushing = true;
+    let sent = 0;
+    try {
+      for (const item of await queuedItems()) {
+        const body = new FormData();
+        body.append('csrf_token', token);
+        for (const [k, v] of item.fields) {
+          if (v && v.blob) body.append(k, v.blob, v.name); else body.append(k, v);
+        }
+        let res;
+        try { res = await fetch(item.action, { method: 'POST', body, credentials: 'same-origin' }); } catch (_) { break; }
+        if (isLogin(res.url)) break;           // signed out: keep it for after sign-in
+        if (res.ok && res.redirected) sent++;
+        else {
+          const desc = (item.fields.find(([k]) => k === 'description') || [])[1] || 'an expense';
+          toast(`Couldn't add "${desc}" from offline: ${errorText(parse(await res.text()))}`, 'error');
+        }
+        await store('readwrite', (s) => s.delete(item.id));
+      }
+    } finally {
+      flushing = false;
+      syncBadge();
+    }
+    if (sent) { toast(`Back online: added ${sent} expense${sent === 1 ? '' : 's'} saved offline.`); refresh(); }
+  }
+
+  async function syncBadge() {
+    const pill = $('#sync-pill');
+    if (!pill || !('indexedDB' in window)) return;
+    let n = 0;
+    try { n = (await queuedItems()).length; } catch (_) { /* private mode */ }
+    pill.hidden = !n;
+    pill.textContent = `${n} waiting to sync`;
+  }
+
+  function offlineBanner() {
+    const banner = $('#offline-banner');
+    if (!banner) return;
+    banner.hidden = navigator.onLine;
+    const at = $('meta[name=rendered-at]')?.content;
+    if (at) {
+      const d = new Date(at);
+      $('.ob-time', banner).textContent = d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+  }
+  addEventListener('online', () => { offlineBanner(); flushQueue(); });
+  addEventListener('offline', offlineBanner);
+
+  async function beforeLogout(form) {
+    let pending = [];
+    try { pending = await queuedItems(); } catch (_) { /* none */ }
+    if (pending.length && !confirm(`${pending.length} expense${pending.length === 1 ? " hasn't" : "s haven't"} synced yet and will be lost if you sign out now. Sign out anyway?`)) return;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = 'push_endpoint'; input.value = sub.endpoint;
+        form.appendChild(input);
+        await sub.unsubscribe();
+      }
+      reg?.active?.postMessage({ type: 'clear' });
+      if ('indexedDB' in window) indexedDB.deleteDatabase('ft-offline');
+    } catch (_) { /* best effort; the server also sends Clear-Site-Data */ }
+    form.dataset.ready = '1';
+    form.requestSubmit ? form.requestSubmit() : form.submit();
+  }
+
+  /* ---------------- Push notifications ---------------- */
+  const b64ToBytes = (s) => {
+    const raw = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  };
+  const bytesToB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+  async function pushStatus() {
+    const box = $('[data-push]');
+    if (!box) return;
+    const state = $('.push-state', box);
+    const on = $('[data-push-enable]', box);
+    const off = $('[data-push-disable]', box);
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      state.textContent = /iPhone|iPad/.test(navigator.userAgent) && !standalone
+        ? 'On iPhone, add this app to your Home Screen first (Share, then Add to Home Screen), then open it from there to turn on notifications.'
+        : "This browser doesn't support notifications.";
+      on.hidden = off.hidden = true;
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (Notification.permission === 'denied') {
+      state.textContent = 'Notifications are blocked for this site. Allow them in your browser or iPhone Settings.';
+      on.hidden = off.hidden = true;
+    } else {
+      state.textContent = sub ? 'On for this device.' : 'Off for this device.';
+      on.hidden = !!sub; off.hidden = !sub;
+    }
+  }
+
+  async function pushToggle(enable) {
+    const token = $('input[name=csrf_token]')?.value;
+    const reg = await navigator.serviceWorker.ready;
+    try {
+      if (enable) {
+        if (await Notification.requestPermission() !== 'granted') { pushStatus(); return; }
+        const { key } = await (await fetch('/push/key', { credentials: 'same-origin' })).json();
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+        const body = new FormData();
+        body.append('csrf_token', token);
+        body.append('endpoint', sub.endpoint);
+        body.append('p256dh', bytesToB64(sub.getKey('p256dh')));
+        body.append('auth_key', bytesToB64(sub.getKey('auth')));
+        const res = await fetch('/push/subscribe', { method: 'POST', body, credentials: 'same-origin' });
+        if (!res.ok) { await sub.unsubscribe(); throw new Error(errorText(parse(await res.text()))); }
+        toast('Notifications are on for this device.');
+      } else {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const body = new FormData();
+          body.append('csrf_token', token);
+          body.append('endpoint', sub.endpoint);
+          await fetch('/push/unsubscribe', { method: 'POST', body, credentials: 'same-origin' });
+          await sub.unsubscribe();
+        }
+        toast('Notifications are off for this device.');
+      }
+    } catch (err) {
+      toast(`Couldn't change notifications: ${err.message || err}`, 'error');
+    }
+    pushStatus();
+    refresh();
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-push-enable]')) { e.preventDefault(); pushToggle(true); }
+    if (e.target.closest('[data-push-disable]')) { e.preventDefault(); pushToggle(false); }
+  });
+
+  /* ---------------- Service worker ---------------- */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').then(() => {
+      // A new person signing in on this device starts from an empty offline cache.
+      if (location.pathname === '/login') navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'clear' }));
+      pushStatus();
+    }).catch(() => {});
+  }
+
   /* ---------------- Start ---------------- */
+  offlineBanner();
+  syncBadge();
+  flushQueue();
   adoptFlashes();
   initRegion(document, { donuts: {}, rings: {}, bars: {} });
   const hero = $('.hero-value[data-money]');
