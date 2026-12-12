@@ -19,20 +19,42 @@ still spend.
 - **Bills**: weekly to yearly, or one-time, with autopay flag and category. Each bill is charged to the pay period it falls in.
 - **Debts**: balance, APR, minimum and extra payment. Shows the payoff date per debt, and compares avalanche and snowball payoff strategies.
 - **Budget categories (envelopes)**: a fixed amount per paycheck or a percentage of income, marked as *spending* or *savings*.
-- **Expenses**: log spending against categories. Negative amounts are refunds.
+- **Expenses**: log spending against categories. Negative amounts are refunds. Add tags, notes and receipt photos (JPEG, PNG, HEIC, WebP or PDF, stored encrypted). Split one purchase across up to four categories. Search by description, notes, tags or amount.
+- **Variable paychecks and paid tracking**: mark bills and debt payments as paid, and log what a variable paycheck actually came to. Unpaid bills from earlier periods are flagged.
+- **Rollover envelopes**: leftover money in a category carries into the next pay period, or is swept into a linked savings goal.
 - **Available to spend** = this period's income − bills − debt payments − savings − what you've already spent, plus a per-day allowance.
 - **Paycheck plan**: the next 3 to 26 pay periods, with shortfalls highlighted before they happen.
+- **Savings goals**: target amount and date, a progress ring, and a forecast of when you'll get there. Add or take out money at any time.
+- **Debt what-if**: a slider shows how much sooner you'd be debt-free, and how much interest you'd save, by paying extra each month.
+- **Subscriptions**: mark bills as subscriptions to see what they cost per month and per year.
+- **Trends**: spending by month over the last year, category changes against your usual month, and plain-English insights.
+- **Net worth**: list what you own and owe (cash, investments, property, loans, cards). A history chart is recorded automatically.
+
+**Business and taxes (sole proprietor / single-member LLC)**
+- Tag any expense or bill with its **Schedule C** line: advertising, car, office, supplies, meals, utilities, cost of goods sold and more.
+- The **Taxes** page shows the deductible total for line 28 and totals by line. Business bill payments are included, meals are counted at 50%, and business expenses of $75 or more without a receipt are flagged.
+- Downloads:
+  - a printable summary, which you can save as PDF;
+  - Schedule C totals (CSV);
+  - every business item (CSV);
+  - a ZIP of that year's business receipts, named by date and amount;
+  - all expenses for the year (CSV).
+- This is a bookkeeping aid, not tax advice.
 
 **Interface**
 - Clean macOS/iOS style: sidebar on desktop, tab bar on phones, add and edit forms open as sheets, automatic light and dark mode.
 - Interactive donut charts for where each paycheck goes, spending by category, bills, debts and the budget; activity rings per envelope; stacked bars across upcoming pay periods. Hover or tap a slice for its amount.
 - **Live updates**: when anyone with access changes a ledger (another browser, a partner on a shared ledger), open pages update in place within about two seconds, without reloading.
 - **Made for iPhone**: in Safari, tap Share → **Add to Home Screen**. It opens full screen with its own icon, like a native app: bottom tab bar, large titles, sheets you can swipe down to close, and it catches up on changes as soon as you switch back to it. It works on Android and desktop browsers too.
+- **Works offline**: pages you've opened are kept on the device, so you can check your budget with no signal. Expenses you add while offline are stored on the device and sent when you're back online; a badge shows how many are waiting.
+- **Push notifications**: optional alerts on your phone or computer when spending gets ahead of pace, an envelope goes over budget, or a bill is due or overdue. Each alert is sent once, between 8 AM and 9 PM your time.
 - Works without JavaScript as well: every page and form is plain HTML first.
 
-**Daily email**
+**Email**
 - Each user opts in and picks the hour and time zone.
-- The recap includes available to spend, the daily allowance, a period summary, envelope balances, and bills due in the next 7 days.
+- **Daily recap**: available to spend, the daily allowance, a period summary, envelope balances, bills due in the next 7 days, and a *Heads up* section for anything that needs attention.
+- **Weekly summary** (Mondays) and **monthly review** (the 1st): what you spent and where, compared with the period before, plus upcoming bills.
+- **Alert emails**: on days without a recap, an email is sent only if something needs attention.
 - Sent through your own SMTP server (STARTTLS, implicit TLS, or plain).
 
 **Users and access control**
@@ -57,6 +79,8 @@ still spend.
 | **Brute force** | Per-account lockout (5 failures → 15 min) plus per-IP rate limiting. |
 | **Sessions** | Random 256-bit tokens, stored only as SHA-256 hashes. 30-minute idle timeout and 12-hour maximum. Users can see and revoke their sessions. Changing a password, resetting it, or changing a role signs out other sessions. |
 | **Web** | CSRF tokens on every form. `HttpOnly`, `Secure`, `SameSite=Strict` cookies. Strict Content-Security-Policy with no inline or third-party scripts. HSTS, `X-Frame-Options: DENY`, `no-store` caching. |
+| **Receipts and exports** | Receipt files are checked by their content (not the file name), capped at 10 MB, encrypted like everything else, and served with a sandboxing CSP. Exports are downloads only. They are never cached, every download is written to the audit log, and CSV cells are protected against spreadsheet formula injection. |
+| **Offline and push** | The service worker never caches sign-in, account, admin, receipt or export pages. Signing out wipes the device's cache and offline queue (`Clear-Site-Data`) and removes that device's push subscription. Push endpoints are only accepted from the browser vendors' push services, and redirects are not followed, so a subscription can't make the server call internal addresses. Payloads are end-to-end encrypted (RFC 8291). |
 | **Data isolation** | Every query is scoped to the owner of the ledger, and IDs from forms are re-checked against that owner. |
 | **Container** | Runs as a non-root user on a read-only filesystem with all Linux capabilities dropped and `no-new-privileges`. PostgreSQL sits on an internal network with no outside route. The app binds to localhost by default. |
 
@@ -138,7 +162,15 @@ Set these in `.env`, then use **System → Send a test email** (or **Account →
 | `FT_SMTP_USERNAME` / `FT_SMTP_PASSWORD` | your SMTP login |
 | `FT_SMTP_FROM` | `Finance Tracker <budget@example.com>` |
 
-The `scheduler` container checks every 5 minutes and sends each opted-in user's recap once their chosen hour arrives in their time zone. A day is marked as sent only after a successful send, so restarts and SMTP outages never skip or duplicate a day.
+The `scheduler` container checks every 5 minutes. It sends each opted-in user's emails (daily, weekly, monthly or alerts) once their chosen hour arrives in their time zone. Each kind is marked as sent only after a successful send, so restarts and SMTP outages never skip or duplicate one.
+
+### Push notifications
+
+Nothing to configure. The server's VAPID key is created on first use and stored encrypted in the database. Each person turns on notifications per device under **Account → Notifications**.
+
+- Push needs HTTPS (see *Reverse proxy*), except on `localhost`.
+- On iPhone and iPad (iOS 16.4 or later), first add the app to the Home Screen and open it from there.
+- The server must be able to reach the browser push services over HTTPS: `fcm.googleapis.com`, `*.push.services.mozilla.com`, `web.push.apple.com` and `*.notify.windows.com`.
 
 <img src="docs/screenshots/email.png" alt="Daily recap email on a phone" width="320">
 
@@ -217,12 +249,19 @@ app/
   permissions.py  permission catalogue and built-in roles
   migrate.py      runs Alembic migrations at startup (app/migrations/versions)
   budget.py       schedules, pay periods, available-to-spend, debt payoff
-  emailer.py      SMTP and daily recap rendering
-  scheduler.py    daily email loop (separate container)
+  alerts.py       budget alerts (over pace, over budget, bills due or overdue)
+  summaries.py    weekly and monthly email summaries
+  emailer.py      SMTP and email rendering
+  push.py         Web Push (VAPID, RFC 8291 payload encryption)
+  trends.py       monthly spending trends and net worth history
+  tax.py          Schedule C lines; taxreport.py builds the year-end report and exports
+  receipts.py     receipt upload checks
+  scheduler.py    emails, push alerts and net worth snapshots (separate container)
   charts.py       donut, ring and bar chart data (rendered as SVG on the server)
   routers/        auth, account, finance, admin pages; live.py streams change events
   templates/      server-rendered HTML; _ui.html holds the shared components
-  static/         style.css (light/dark theme) and app.js (live updates, sheets, chart interaction)
+  static/         style.css (light/dark theme), app.js (live updates, sheets, charts, offline queue, push)
+                  and sw.js (service worker: offline pages and notifications)
 tests/            pytest suite
 ```
 
@@ -230,4 +269,6 @@ tests/            pytest suite
 
 - Because all values are encrypted, filtering and sorting happen in the app rather than in SQL. That is fine for personal and household use (thousands of records), but this is not built for millions of rows.
 - No bank import: all data is entered by hand.
+- Offline mode queues new expenses only. Other changes need a connection.
+- The tax report covers business expenses on Schedule C only. Mileage, home office, business income and quarterly estimates aren't tracked.
 - No 2FA recovery codes. An admin, or the `reset-2fa` command, restores access.
