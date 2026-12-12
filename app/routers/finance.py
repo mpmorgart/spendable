@@ -9,12 +9,13 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import budget, charts
 from ..db import get_db
-from ..models import Bill, Category, Debt, Paycheck, Transaction
+from ..models import Bill, Category, Debt, Goal, Paycheck, Transaction
 from ..security import Ledger, audit, csrf_protect, ledger_read, ledger_write
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
 
@@ -47,7 +48,7 @@ def nice_date(d: dt.date, today: dt.date) -> str:
 class F:
     name: str
     label: str
-    kind: str = "text"  # text | textarea | money | signed_money | decimal | date | select | bool | int | category
+    kind: str = "text"  # text | textarea | money | signed_money | decimal | date | select | bool | int | category | goal
     required: bool = True
     options: dict[str, str] = field(default_factory=dict)
     help: str = ""
@@ -87,6 +88,23 @@ def _rollover_start(obj, values: dict, db: Session, ledger: Ledger) -> None:
         obj.rollover_since = None
 
 
+def _goal_linked(obj, values: dict, db: Session, ledger: Ledger) -> None:
+    """A linked savings envelope counts toward the goal from the pay period it was linked in."""
+    if values.get("saved") is None:
+        obj.saved = Decimal(0)
+    if not obj.category_id:
+        obj.funded_since = None
+    elif sa_inspect(obj).attrs.category_id.history.has_changes() or not obj.funded_since:
+        data = budget.load_ledger(db, ledger.owner_id)
+        (start, _), = budget.period_bounds(data, user_today(ledger), 1)
+        obj.funded_since = start
+
+
+def _validate_goal(values: dict) -> None:
+    if values["target"] <= 0:
+        raise FormError("Target amount must be more than zero.")
+
+
 def _paycheck_row(o, c):
     amount = c["estimates"].get(o.id, budget.money(o.amount))
     sub = f"{budget.PAYCHECK_FREQUENCIES.get(o.frequency, o.frequency)} · next {nice_date(c['next'].get(o.id, o.start_date), c['today'])}"
@@ -101,7 +119,8 @@ def _bill_row(o, c):
     if o.category:
         parts.append(o.category)
     return {"title": o.name, "amount": budget.money(o.amount), "subtitle": " · ".join(parts),
-            "badge": "Autopay" if o.autopay else None, "muted": not o.active, "dot": c["colors"].get(o.category or "")}
+            "badge": "Subscription" if o.subscription else "Autopay" if o.autopay else None,
+            "muted": not o.active, "dot": c["colors"].get(o.category or "")}
 
 
 def _debt_row(o, c):
@@ -114,7 +133,8 @@ def _debt_row(o, c):
 def _category_row(o, c):
     alloc = f"{o.alloc_value}% of income" if o.alloc_type == "percent" else f"${budget.money(o.alloc_value):,.2f} per paycheck"
     if o.rollover:
-        alloc += " · rolls over"
+        goal = c["goal_names"].get(o.rollover_goal_id)
+        alloc += f" · leftovers to {goal}" if goal else " · rolls over"
     return {"title": o.name, "amount": None, "subtitle": f"{o.kind.title()} · {alloc}",
             "badge": "Savings" if o.kind == "savings" else None, "muted": not o.active,
             "dot": c["colors"].get(o.id)}
@@ -154,6 +174,9 @@ SPECS: dict[str, Spec] = {
             F("next_due", "Due date", "date", help="Any due date on this schedule (past or upcoming)."),
             F("category", "Category", required=False, placeholder="Housing, Utilities…"),
             F("autopay", "Autopay", "bool", default=False),
+            F("subscription", "Subscription", "bool", default=False,
+              help="Streaming, apps, memberships and other services you could cancel. They're listed together "
+                   "under Subscriptions."),
             F("notes", "Notes", "textarea", required=False),
             F("active", "Active", "bool", default=True),
         ],
@@ -187,6 +210,9 @@ SPECS: dict[str, Spec] = {
             F("rollover", "Roll over leftovers", "bool", default=False,
               help="Money left at the end of a pay period carries into the next one; overspending is taken "
                    "out of the next one."),
+            F("rollover_goal_id", "Send leftovers to", "goal", required=False,
+              help="With rollover on, leftovers can go to a savings goal instead. Overspending still comes out "
+                   "of the next pay period."),
             F("active", "Active", "bool", default=True),
         ],
         row=_category_row, sort=lambda o: (not o.active, o.kind, o.name.lower()),
@@ -202,6 +228,23 @@ SPECS: dict[str, Spec] = {
             F("date", "Date", "date"),
         ],
         row=_txn_row, sort=lambda o: (-o.date.toordinal(), -o.id),
+    ),
+    "goals": Spec(
+        key="goals", model=Goal, title="Goals", singular="Goal", icon="goal",
+        intro="Things you're saving for. Link a savings envelope and every paycheck moves you closer.",
+        fields=[
+            F("name", "Name", placeholder="Emergency fund"),
+            F("target", "Target amount", "money", placeholder="0.00"),
+            F("target_date", "Target date", "date", required=False,
+              help="Optional. With a date, you'll see how much to set aside each payday."),
+            F("saved", "Already saved", "money", required=False, default=Decimal("0"), placeholder="0.00"),
+            F("category_id", "Savings envelope", "category", required=False, placeholder="None",
+              help="Money budgeted to this envelope counts toward the goal, from this pay period on."),
+            F("active", "Active", "bool", default=True),
+        ],
+        row=lambda o, c: {"title": o.name, "amount": budget.money(o.target)},
+        sort=lambda o: (not o.active, o.target_date or dt.date.max, o.name.lower()),
+        validate=_validate_goal, on_save=_goal_linked,
     ),
 }
 
@@ -257,6 +300,15 @@ def parse_form(spec: Spec, form, db: Session, owner_id: int) -> dict:
             if not cat or cat.owner_id != owner_id:  # never trust a foreign category id
                 raise FormError("Invalid category.")
             values[f.name] = cid
+        elif f.kind == "goal":
+            try:
+                gid = int(raw)
+            except ValueError as exc:
+                raise FormError("Invalid goal.") from exc
+            goal = db.get(Goal, gid)
+            if not goal or goal.owner_id != owner_id:
+                raise FormError("Invalid goal.")
+            values[f.name] = gid
     if spec.validate:
         spec.validate(values)
     return values
@@ -275,12 +327,13 @@ def _form_ctx(spec: Spec, db: Session, ledger: Ledger, obj=None, values=None, er
         for f in spec.fields:
             if obj is not None:
                 values[f.name] = getattr(obj, f.name)
-            elif f.kind == "date":
+            elif f.kind == "date" and f.required:
                 values[f.name] = user_today(ledger)
             else:
                 values[f.name] = f.default
+    goals = sorted(db.scalars(select(Goal).where(Goal.owner_id == ledger.owner_id)), key=lambda g: g.name.lower())
     return {"spec": spec, "obj": obj, "values": values, "errors": errors or [],
-            "categories": _categories(db, ledger.owner_id)}
+            "categories": _categories(db, ledger.owner_id), "goals": [g for g in goals if g.active]}
 
 
 def _next_dates(items, attr: str, freq_of, today: dt.date) -> dict[int, dt.date]:
@@ -298,7 +351,7 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
     cats = _categories(db, ledger.owner_id)
     cat_colors = charts.color_map([c.id for c in cats])
     ctx: dict[str, Any] = {"today": today, "cat_names": {c.id: c.name for c in cats}, "colors": {},
-                           "payoff": {}, "next": {}, "estimates": {}}
+                           "payoff": {}, "next": {}, "estimates": {}, "goal_names": {}}
     extra: dict[str, Any] = {}
     active = [o for o in items if getattr(o, "active", True)]
 
@@ -331,8 +384,11 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
             ("Avalanche", "Highest interest first", budget.payoff_plan(items, "avalanche", today)),
             ("Snowball", "Smallest balance first", budget.payoff_plan(items, "snowball", today)),
         ]
+        extra["whatif"] = _what_if(items, today)
     elif spec.key == "categories":
         ctx["colors"] = cat_colors
+        ctx["goal_names"] = {g.id: g.name for g in db.scalars(select(Goal).where(Goal.owner_id == ledger.owner_id))
+                             if g.active}
         data = budget.load_ledger(db, ledger.owner_id)
         period = budget.current_period(data, today)
         extra["chart"] = charts.donut([(c.name, c.available, cat_colors.get(c.id, "other")) for c in period.categories],
@@ -370,6 +426,17 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
                 groups.append((label, []))
             groups[-1][1].append((t, spec.row(t, ctx)))
         extra["groups"] = groups
+
+    elif spec.key == "goals":
+        data = budget.load_ledger(db, ledger.owner_id)
+        statuses = budget.goal_statuses(data, today)
+        colors = charts.color_map([g.id for g in items])
+        extra["goals"] = [(st, colors.get(st.id, "other")) for st in statuses]
+        extra["inactive"] = [o for o in items if not o.active]
+        extra["chart"] = charts.donut([(st.name, st.saved, colors.get(st.id, "other")) for st in statuses if st.saved > 0],
+                                      "Saved")
+        extra["chart_title"] = "Saved toward your goals"
+        extra["goal_total"] = sum((st.target for st in statuses), Decimal(0))
 
     extra["rows"] = [(o, spec.row(o, ctx)) for o in items]
     return {"spec": spec, **extra}
@@ -444,6 +511,10 @@ def _register(spec: Spec) -> None:
             from .occurrences import delete_for
 
             delete_for(db, ledger.owner_id, kind, obj.id)
+        if spec.key == "goals":
+            for c in db.scalars(select(Category).where(Category.owner_id == ledger.owner_id)):
+                if c.rollover_goal_id == obj.id:
+                    c.rollover_goal_id = None
         db.delete(obj)
         audit(db, f"{spec.key}.deleted", request, actor=ledger.auth.user,
               target_user_id=None if ledger.is_own else ledger.owner_id, detail=f"id={obj_id}")
@@ -458,6 +529,25 @@ for _spec in SPECS.values():
 # --------------------------------------------------------------------------
 # Dashboard and plan
 # --------------------------------------------------------------------------
+WHAT_IF_STEPS = [0, 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000]
+
+
+def _what_if(debts, today: dt.date) -> list[dict]:
+    """Avalanche payoff for a range of extra monthly payments, compared with paying nothing extra."""
+    if not any(d.active and d.balance > 0 for d in debts):
+        return []
+    base = budget.payoff_plan(debts, "avalanche", today)
+    out = []
+    for step in WHAT_IF_STEPS:
+        r = base if step == 0 else budget.payoff_plan(debts, "avalanche", today, Decimal(step))
+        out.append({
+            "extra": step, "result": r,
+            "months_saved": (base.months - r.months) if (base.months and r.months) else None,
+            "interest_saved": (base.total_interest - r.total_interest) if base.months and r.months else None,
+        })
+    return out
+
+
 def _greeting(ledger: Ledger) -> str:
     try:
         hour = dt.datetime.now(ZoneInfo(ledger.auth.user.timezone or "UTC")).hour
@@ -500,7 +590,15 @@ def dashboard(request: Request, ledger: Ledger = Depends(ledger_read), db: Sessi
         "alloc_chart": charts.allocation_donut(period),
         "spend_chart": charts.spending_donut(period, names, colors),
         "rings_chart": charts.rings(period, colors),
+        "goals": _dashboard_goals(data, today),
     })
+
+
+def _dashboard_goals(data: budget.LedgerData, today: dt.date) -> list[tuple[budget.GoalStatus, str]]:
+    statuses = budget.goal_statuses(data, today)
+    colors = charts.color_map(sorted(g.id for g in data.goals))
+    statuses.sort(key=lambda st: (st.done, st.target_date or dt.date.max))
+    return [(st, colors.get(st.id, "other")) for st in statuses[:3]]
 
 
 @router.get("/plan")
@@ -524,4 +622,27 @@ def plan(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = 
     return render(request, "finance/plan.html", {
         "periods": periods, "count": count, "bars": charts.plan_bars(periods), "avg_chart": avg, "today": today,
         "shortfalls": sum(1 for p in periods if p.is_shortfall or p.unallocated < 0),
+    })
+
+
+@router.get("/subscriptions")
+def subscriptions(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = Depends(get_db)):
+    request.state.ledger = ledger
+    today = user_today(ledger)
+    subs = sorted((b for b in db.scalars(select(Bill).where(Bill.owner_id == ledger.owner_id)) if b.subscription),
+                  key=lambda b: (not b.active, -budget.monthly_equivalent(b.amount, b.frequency), b.name.lower()))
+    colors = charts.color_map([b.id for b in subs])
+    nxt = _next_dates(subs, "next_due", lambda o: o.frequency, today)
+    rows = []
+    for b in subs:
+        monthly = budget.money(budget.monthly_equivalent(b.amount, b.frequency))
+        rows.append({"bill": b, "monthly": monthly, "yearly": budget.money(monthly * 12),
+                     "next": nice_date(nxt.get(b.id, b.next_due), today), "color": colors.get(b.id, "other"),
+                     "freq": budget.BILL_FREQUENCIES.get(b.frequency, b.frequency)})
+    active = [r for r in rows if r["bill"].active]
+    monthly_total = sum((r["monthly"] for r in active), Decimal(0))
+    soon = [r for r in active if 0 <= (nxt.get(r["bill"].id, r["bill"].next_due) - today).days <= 7]
+    return render(request, "finance/subscriptions.html", {
+        "rows": rows, "monthly_total": monthly_total, "yearly_total": monthly_total * 12, "soon": soon,
+        "chart": charts.donut([(r["bill"].name, r["monthly"], r["color"]) for r in active], "Per month"),
     })

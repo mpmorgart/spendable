@@ -105,6 +105,11 @@
     $$('.bar-row').forEach((row, i) => {
       snap.bars[i] = $$('.bar-seg', row).map((s) => ({ x: +s.getAttribute('x'), w: +s.getAttribute('width') }));
     });
+    snap.goals = {};
+    for (const g of $$('.goal')) {
+      const v = $('.goal-ring .ring-val', g);
+      if (v) snap.goals[g.id] = v.getAttribute('stroke-dasharray');
+    }
     return snap;
   }
 
@@ -168,6 +173,33 @@
       });
     });
     for (const fill of $$('.pb-fill', root)) tweenPx(fill, 'width', 0);
+    for (const g of $$('.goal-ring .ring-val', root)) {
+      const id = g.closest('.goal').id;
+      tween(g, 'strokeDasharray', 'stroke-dasharray', (prev.goals && prev.goals[id]) || '0 100');
+    }
+    for (const w of $$('[data-whatif]', root)) whatIf(w);
+  }
+
+  /* Debt what-if: the server renders every option; the slider shows one at a time. */
+  let whatIfStep = 0;
+  function whatIf(range) {
+    const card = range.closest('.whatif');
+    const items = $$('.whatif-list li', card);
+    if (!items.length) return;
+    const amt = $('.whatif-amt', card);
+    range.max = String(items.length - 1);
+    range.value = String(Math.min(whatIfStep, items.length - 1));
+    const show = () => {
+      whatIfStep = +range.value;
+      items.forEach((li, i) => li.classList.toggle('on', i === whatIfStep));
+      const extra = +items[whatIfStep].dataset.extra;
+      amt.textContent = '$' + extra.toLocaleString();
+      range.setAttribute('aria-valuetext', '$' + extra + ' extra a month');
+    };
+    range.addEventListener('input', show);
+    $('.whatif-control', card).hidden = false;
+    card.classList.add('js-on');
+    show();
   }
 
   /* ---------------- Live updates ---------------- */

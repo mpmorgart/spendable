@@ -29,8 +29,13 @@
           <select name="{{ f.name }}">{% for k, label in f.options.items() %}<option value="{{ k }}" {% if k == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       {% elif f.kind == 'category' %}
         <label class="cell"><span class="cell-label">{{ f.label }}</span>
-          <select name="{{ f.name }}"><option value="">Uncategorized</option>
-            {% for c in categories %}<option value="{{ c.id }}" {% if c.id|string == v|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          <select name="{{ f.name }}"><option value="">{{ f.placeholder or 'Uncategorized' }}</option>
+            {% for c in categories %}{% if spec.key != 'goals' or c.kind == 'savings' or c.id|string == v|string %}<option value="{{ c.id }}" {% if c.id|string == v|string %}selected{% endif %}>{{ c.name }}</option>{% endif %}{% endfor %}
+          </select></label>
+      {% elif f.kind == 'goal' %}
+        <label class="cell"><span class="cell-label">{{ f.label }}</span>
+          <select name="{{ f.name }}"><option value="">Next pay period</option>
+            {% for g in goals %}<option value="{{ g.id }}" {% if g.id|string == v|string %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
           </select></label>
       {% elif f.kind == 'textarea' %}
         <label class="cell stacked"><span class="cell-label">{{ f.label }}</span><textarea name="{{ f.name }}" maxlength="1000" rows="3" placeholder="Optional">{{ v or '' }}</textarea></label>

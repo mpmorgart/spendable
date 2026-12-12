@@ -36,6 +36,7 @@
     {{ nav('/bills', 'bill', 'Bills') }}
     {{ nav('/debts', 'debt', 'Debts') }}
     {{ nav('/categories', 'budget', 'Budget') }}
+    {{ nav('/goals', 'goal', 'Goals') }}
   </nav>
   {% endif %}
   {% if user.can('users.read') or user.can('roles.manage') or user.can('audit.read') or user.can('system.manage') %}

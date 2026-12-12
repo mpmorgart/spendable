@@ -22,6 +22,8 @@
   'share': '<circle cx="8" cy="9" r="3"/><path d="M3 19a5 5 0 0 1 10 0"/><path d="M16 8v6M13 11h6"/>',
   'close': '<path d="M6 6l12 12M18 6 6 18"/>',
   'check': '<path d="M6 12.5l4 4 8-9"/>',
+  'goal': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  'repeat': '<path d="M17 2.5l3 3-3 3"/><path d="M4 11.5v-1a5 5 0 0 1 5-5h11M7 21.5l-3-3 3-3"/><path d="M20 12.5v1a5 5 0 0 1-5 5H4"/>',
   'wallet': '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="8" width="17" height="12" rx="3"/><circle cx="16" cy="14" r="1.2"/>',
 } %}
 
@@ -116,4 +118,46 @@
   {% if r.amount is not none %}<span class="row-amt {% if r.refund %}pos{% endif %}">{{ r.amount | money }}</span>{% endif %}
   {{ icon('chevron', 'chev') }}
 </a>
+{%- endmacro %}
+
+
+{% macro goal_card(st, color, can_write) -%}
+<article class="goal {% if st.done %}reached{% endif %}" id="goal-{{ st.id }}">
+  <div class="goal-ring" role="img" aria-label="{{ st.pct }}% of {{ st.name }}">
+    <svg viewBox="0 0 60 60" aria-hidden="true">
+      <circle class="ring-track c-{{ color }}" cx="30" cy="30" r="24" pathLength="100"/>
+      <circle class="ring-val c-{{ color }}" cx="30" cy="30" r="24" pathLength="100" transform="rotate(-90 30 30)"
+              stroke-dasharray="{{ st.pct }} 100"/>
+    </svg>
+    <span class="ring-pct">{% if st.done %}{{ icon('check') }}{% else %}{{ st.pct }}%{% endif %}</span>
+  </div>
+  <div class="goal-main">
+    <h3>{{ st.name }}</h3>
+    <p class="goal-amt"><strong data-money="{{ st.saved }}">{{ st.saved | money }}</strong> of {{ st.target | money }}</p>
+    {% if st.done %}
+      <p class="goal-status good">{{ icon('check') }} Goal reached</p>
+    {% elif st.target_date %}
+      <p class="goal-status">By {{ st.target_date.strftime('%b %-d, %Y') }}
+        {% if st.needed_per_pay is not none %} · set aside <strong>{{ st.needed_per_pay | money }}</strong> each payday{% endif %}</p>
+      {% if st.on_track == True %}<span class="pill ok">On track</span>
+      {% elif st.on_track == False %}<span class="pill warn">{% if st.per_pay > 0 %}Behind · {{ st.per_pay | money }} a payday now{% else %}Not funded yet{% endif %}</span>
+      {% elif st.needed_per_pay is none %}<span class="pill warn">Target date has passed</span>{% endif %}
+    {% elif st.eta %}
+      <p class="goal-status">At {{ st.per_pay | money }} a payday you'll get there by <strong>{{ st.eta.strftime('%b %Y') }}</strong></p>
+    {% else %}
+      <p class="goal-status muted">Link a savings envelope or add money to make progress.</p>
+    {% endif %}
+    {% if st.from_envelope or st.from_rollover %}
+    <p class="goal-break">{% if st.manual %}{{ st.manual | money }} added{% endif %}
+      {%- if st.from_envelope %}{{ ' · ' if st.manual }}{{ st.from_envelope | money }} from {{ st.envelope }}{% endif %}
+      {%- if st.from_rollover %}{{ ' · ' if st.manual or st.from_envelope }}{{ st.from_rollover | money }} from leftovers{% endif %}</p>
+    {% endif %}
+  </div>
+  {% if can_write %}
+  <div class="goal-actions">
+    <a class="btn small" href="/goals/{{ st.id }}/add" data-sheet>{{ icon('plus') }}<span>Add money</span></a>
+    <a class="link" href="/goals/{{ st.id }}/edit" data-sheet>Edit</a>
+  </div>
+  {% endif %}
+</article>
 {%- endmacro %}

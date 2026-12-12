@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Add money · {{ st.name }}{% endblock %}
+{% block content %}
+<div class="sheet-content">
+  <form method="post" action="/goals/{{ st.id }}/add" class="form" id="goal-add-form">
+    <div class="sheet-bar">
+      <a class="sheet-cancel" href="/goals" data-close>Cancel</a>
+      <h1 class="sheet-title">{{ st.name }}</h1>
+      <button type="submit" class="sheet-done">Save</button>
+    </div>
+    {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="occ-head"><p class="eyebrow">Saved so far</p><p class="big">{{ st.saved | money }} <span class="muted">of {{ st.target | money }}</span></p></div>
+    <div class="group">
+      <div class="cell"><span class="cell-label">Type</span>
+        <div class="segmented" role="radiogroup" aria-label="Type">
+          <label><input type="radio" name="direction" value="add" {% if direction != 'take' %}checked{% endif %}><span>Add</span></label>
+          <label><input type="radio" name="direction" value="take" {% if direction == 'take' %}checked{% endif %}><span>Take out</span></label>
+        </div></div>
+      <label class="cell"><span class="cell-label">Amount</span><input type="text" inputmode="decimal" name="amount" value="{{ amount or '' }}" placeholder="0.00" required autocomplete="off" autofocus></label>
+    </div>
+    <p class="cell-help">For money you moved to savings yourself, like a bonus or a tax refund. Money budgeted to a linked envelope is counted for you.</p>
+    <button type="submit" class="btn primary wide no-sheet">Save</button>
+  </form>
+</div>
+{% endblock %}

@@ -583,3 +583,55 @@ a, button, label, summary, select, input, .seg, .legend li { touch-action: manip
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Savings goals ---------- */
+.goals { display: grid; gap: 12px; }
+.goal { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 16px; align-items: center;
+  background: var(--elev); border-radius: var(--radius); padding: 16px 18px; }
+.goal-ring { display: grid; place-items: center; grid-row: span 2; }
+.goal-ring svg { grid-area: 1 / 1; width: 72px; height: 72px; overflow: visible; }
+.goal-ring .ring-pct { font-size: 15px; }
+.goal-ring .ring-pct .ic { width: 26px; height: 26px; color: var(--green-text); stroke-width: 2.6; }
+.goal h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.goal-amt { margin: 2px 0 4px; color: var(--label2); font-variant-numeric: tabular-nums; }
+.goal-amt strong { color: var(--label); font: 650 20px var(--rounded); }
+.goal-status { margin: 0 0 4px; font-size: 14px; }
+.goal-status.good { color: var(--green-text); font-weight: 600; display: inline-flex; gap: 4px; align-items: center; }
+.goal-status.good .ic { width: 16px; height: 16px; }
+.goal-break { margin: 4px 0 0; font-size: 12px; color: var(--label2); font-variant-numeric: tabular-nums; }
+.goal-actions { grid-column: 2; display: flex; gap: 14px; align-items: center; margin-top: 8px; }
+.goal.reached { background: color-mix(in srgb, var(--green) 9%, var(--elev)); }
+.goals.compact .goal { background: var(--fill2); padding: 12px 14px; grid-template-columns: 56px minmax(0, 1fr); }
+.goals.compact .goal-ring svg { width: 52px; height: 52px; }
+.goals.compact .goal-ring .ring-pct { font-size: 12px; }
+.goals.compact .goal-amt strong { font-size: 16px; }
+
+/* ---------- Debt what-if ---------- */
+.whatif-control { margin: 16px 0 6px; }
+.whatif-label { display: block; font-size: 15px; margin-bottom: 10px; }
+.whatif-amt { font: 650 20px var(--rounded); color: var(--blue); font-variant-numeric: tabular-nums; }
+.whatif input[type=range] { width: 100%; accent-color: var(--blue); height: 28px; }
+.whatif-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.whatif-list li { display: grid; grid-template-columns: 110px 1fr 1fr 2fr; gap: 12px; align-items: center;
+  padding: 10px 14px; background: var(--fill2); border-radius: 12px; font-variant-numeric: tabular-nums; }
+.whatif-list .eyebrow { display: block; margin: 0; }
+.wi-extra { font-weight: 600; }
+.wi-save { color: var(--green-text); font-size: 14px; }
+.whatif.js-on .whatif-list li { display: none; }
+.whatif.js-on .whatif-list li.on { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding: 16px 18px; }
+.whatif.js-on .wi-extra { display: none; }
+.whatif.js-on li.on strong { font: 650 24px var(--rounded); }
+.whatif.js-on .wi-save { grid-column: 1 / -1; font-size: 15px; font-weight: 600; }
+@media (max-width: 640px) {
+  .whatif-list li { grid-template-columns: 1fr 1fr; }
+  .wi-save { grid-column: 1 / -1; }
+}
+
+/* ---------- Subscriptions ---------- */
+.sub-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 14px; }
+.sub-totals div { background: var(--fill2); border-radius: 12px; padding: 10px 14px; }
+.sub-totals dt { font-size: 12px; color: var(--label2); text-transform: uppercase; letter-spacing: .03em; }
+.sub-totals dd { margin: 2px 0 0; font: 650 22px var(--rounded); font-variant-numeric: tabular-nums; }
+.row-amt-sub { display: block; font-size: 11px; font-weight: 400; color: var(--label2); text-align: right; }
+.chart-card .btn.wide { margin-top: 14px; }
+@media (max-width: 1080px) { .split.goals-first > .list-col { order: -1; } }

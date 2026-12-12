@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Subscriptions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Subscriptions</h1><p class="lede">Services you pay for on repeat. Mark a bill as a subscription to list it here.</p></div>
+  {% if ledger.can_write %}<div class="actions"><a class="btn primary" href="/bills/new" data-sheet>{{ ui.icon('plus') }}<span>Add Bill</span></a></div>{% endif %}
+</div>
+
+<div class="split">
+  <section class="card chart-card" id="subs-chart" data-live-region>
+    <h2>What they cost</h2>
+    <dl class="sub-totals">
+      <div><dt>Per month</dt><dd data-money="{{ monthly_total }}">{{ monthly_total | money }}</dd></div>
+      <div><dt>Per year</dt><dd data-money="{{ yearly_total }}">{{ yearly_total | money }}</dd></div>
+    </dl>
+    {{ ui.donut(chart, 'chart-subs', 'No subscriptions yet.') }}
+  </section>
+
+  <section class="list-col" id="subs-rows" data-live-region>
+    {% if soon %}<div class="flash">Renewing in the next week: {{ soon | map(attribute='bill.name') | join(', ') }}.</div>{% endif %}
+    {% if rows %}
+    <div class="list">
+      {% for r in rows %}
+      <a class="row {% if not r.bill.active %}muted{% endif %}" href="/bills/{{ r.bill.id }}/edit" {% if ledger.can_write %}data-sheet{% endif %}>
+        <span class="sw c-{{ r.color }}"></span>
+        <span class="row-main"><span class="row-title">{{ r.bill.name }}{% if not r.bill.active %} <span class="pill">Paused</span>{% endif %}</span>
+          <span class="row-sub">{{ r.bill.amount | money }} {{ r.freq | lower }} · renews {{ r.next }}</span></span>
+        <span class="row-amt">{{ r.yearly | money }}<span class="row-amt-sub">a year</span></span>
+        {{ ui.icon('chevron', 'chev') }}
+      </a>
+      {% endfor %}
+    </div>
+    <p class="foot-note">Pausing a subscription you cancelled keeps it here for reference and takes it out of your budget.</p>
+    {% else %}
+    <div class="empty-state small"><p>No subscriptions yet. Open a bill and switch on <strong>Subscription</strong>.</p>
+      <a class="btn" href="/bills">Go to bills</a></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

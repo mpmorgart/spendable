@@ -134,3 +134,54 @@ def test_rollover_carries_leftovers_and_overspending():
     assert food_line.available == Decimal("220.00")
     assert fun_line.carry == 0
     assert p.available_to_spend == Decimal("1020.00")    # 1000 income + 20 carried, nothing spent yet
+
+
+def _goal(**kw):
+    base = dict(id=1, name="Trip", target=Decimal("1000"), target_date=None, saved=Decimal("100"),
+                category_id=None, funded_since=None, active=True)
+    base.update(kw)
+    return NS(**base)
+
+
+def test_goal_progress_from_envelope_and_eta():
+    pay = NS(id=1, name="Job", amount=Decimal("1000"), frequency="biweekly", start_date=D(2026, 3, 6),
+             second_day=None, active=True)
+    fund = NS(id=9, name="Trip fund", kind="savings", alloc_type="fixed", alloc_value=Decimal("100"), active=True)
+    goal = _goal(category_id=9, funded_since=D(2026, 2, 6), target_date=D(2026, 6, 30))
+    data = _data(paychecks=[pay], categories=[fund], goals=[goal])
+    st, = budget.goal_statuses(data, D(2026, 3, 9))
+    # 100 by hand + 100 for each of the pay periods starting Feb 6, Feb 20 and Mar 6 (current)
+    assert st.manual == Decimal("100.00")
+    assert st.from_envelope == Decimal("300.00")
+    assert st.saved == Decimal("400.00") and st.pct == 40
+    assert st.per_pay == Decimal("100.00")
+    # Paydays after this period through Jun 30: Mar 20 ... Jun 26 = 8
+    assert st.paydays_left == 8
+    assert st.needed_per_pay == Decimal("75.00")
+    assert st.eta == D(2026, 5, 29)                    # 6 more paydays of 100
+    assert st.on_track is True
+
+
+def test_goal_without_funding_and_reached():
+    data = _data(goals=[_goal(), _goal(id=2, name="Done", saved=Decimal("1500"))])
+    a, b = budget.goal_statuses(data, D(2026, 3, 9))
+    assert a.eta is None and a.on_track is None and a.remaining == Decimal("900.00")
+    assert b.done and b.pct == 100 and b.remaining == 0
+
+
+def test_rollover_sweeps_leftovers_to_goal():
+    pay = NS(id=1, name="Job", amount=Decimal("1000"), frequency="biweekly", start_date=D(2026, 3, 6),
+             second_day=None, active=True)
+    food = NS(id=7, name="Food", kind="spending", alloc_type="fixed", alloc_value=Decimal("200"), active=True,
+              rollover=True, rollover_since=D(2026, 2, 6), rollover_goal_id=1)
+    txns = [NS(id=1, date=D(2026, 2, 10), amount=Decimal("150"), category_id=7),   # 50 left -> goal
+            NS(id=2, date=D(2026, 2, 21), amount=Decimal("230"), category_id=7)]   # 30 over -> next period
+    data = _data(paychecks=[pay], categories=[food], transactions=txns, goals=[_goal(saved=Decimal("0"))])
+    p = budget.current_period(data, D(2026, 3, 9))
+    assert p.categories[0].carry == Decimal("-30")
+    st, = budget.goal_statuses(data, D(2026, 3, 9))
+    assert st.from_rollover == Decimal("50.00")
+    # A paused goal stops the sweep: leftovers roll over normally again.
+    data = _data(paychecks=[pay], categories=[food], transactions=txns,
+                 goals=[_goal(saved=Decimal("0"), active=False)])
+    assert budget.current_period(data, D(2026, 3, 9)).categories[0].carry == Decimal("20")

@@ -21,7 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Bill, Category, Debt, Occurrence, Paycheck, Transaction
+from .models import Bill, Category, Debt, Goal, Occurrence, Paycheck, Transaction
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -151,8 +151,10 @@ class LedgerData:
     categories: list[Category]
     transactions: list[Transaction]
     occurrences: list[Occurrence] = field(default_factory=list)
+    goals: list[Goal] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        self._periods: dict[tuple[dt.date, dt.date], Period] = {}
         self.done: dict[tuple[str, int, dt.date], Occurrence] = {
             (o.kind, o.ref_id, o.due_date): o for o in self.occurrences
         }
@@ -179,6 +181,7 @@ def load_ledger(db: Session, owner_id: int) -> LedgerData:
         categories=all_(Category),
         transactions=all_(Transaction),
         occurrences=all_(Occurrence),
+        goals=all_(Goal),
     )
 
 
@@ -425,22 +428,46 @@ def bounds_between(data: LedgerData, since: dt.date, before: dt.date) -> list[tu
     return [(edges[i], edges[i + 1] - dt.timedelta(days=1)) for i in range(len(dates))]
 
 
+def past_period(data: LedgerData, start: dt.date, end: dt.date) -> Period:
+    """A finished pay period, built once per request and reused (rollover and
+    goal progress both walk the same history)."""
+    key = (start, end)
+    if key not in data._periods:
+        data._periods[key] = build_period(data, start, end, end)
+    return data._periods[key]
+
+
+def sweep_goal(data: LedgerData, c: Category) -> Goal | None:
+    """The active goal a rollover envelope sends its leftovers to, if any."""
+    gid = getattr(c, "rollover_goal_id", None)
+    if not gid or not getattr(c, "rollover", False):
+        return None
+    return next((g for g in data.goals if g.id == gid and g.active), None)
+
+
+def leftovers(data: LedgerData, c: Category, before: dt.date) -> list[Decimal]:
+    """What envelope `c` had left (negative = overspent) in each finished pay
+    period since rollover was turned on, up to `before`."""
+    since = c.rollover_since or before
+    out = []
+    for s, e in bounds_between(data, since, before):
+        old = next((x for x in past_period(data, s, e).categories if x.id == c.id), None)
+        if old is not None:
+            out.append(old.allocated - old.spent)
+    return out
+
+
 def apply_rollover(data: LedgerData, period: Period) -> None:
     """Fill in each rollover envelope's carry: the sum of what was left (or
-    overspent) in every pay period since rollover was turned on."""
-    lines = [c for c in period.categories if c.rollover]
-    if not lines:
-        return
+    overspent) in every pay period since rollover was turned on. Envelopes that
+    sweep into a savings goal send the leftovers there and carry only overspending."""
     cats = {c.id: c for c in data.categories}
-    since = min((cats[c.id].rollover_since or period.start) for c in lines)
-    for s, e in bounds_between(data, since, period.start):
-        past = build_period(data, s, e, period.today or s)
-        by_id = {c.id: c for c in past.categories}
-        for line in lines:
-            start = cats[line.id].rollover_since or period.start
-            old = by_id.get(line.id)
-            if old is not None and s >= start:
-                line.carry += old.allocated - old.spent
+    for line in period.categories:
+        if not line.rollover:
+            continue
+        c = cats[line.id]
+        swept = sweep_goal(data, c) is not None
+        line.carry += sum((min(x, ZERO) if swept else x for x in leftovers(data, c, period.start)), ZERO)
 
 
 def current_period(data: LedgerData, today: dt.date) -> Period:
@@ -457,6 +484,97 @@ def forecast(data: LedgerData, today: dt.date, count: int = 6) -> list[Period]:
     if periods:
         apply_rollover(data, periods[0])
     return periods
+
+
+# ---------------------------------------------------------------------------
+# Savings goals
+# ---------------------------------------------------------------------------
+@dataclass
+class GoalStatus:
+    id: int
+    name: str
+    target: Decimal
+    target_date: dt.date | None
+    manual: Decimal           # starting amount + money added by hand
+    from_envelope: Decimal    # linked savings envelope, since the goal was linked
+    from_rollover: Decimal    # leftovers swept in from rollover envelopes
+    per_pay: Decimal = ZERO   # what the linked envelope adds each payday now
+    needed_per_pay: Decimal | None = None  # to hit target_date
+    paydays_left: int = 0
+    eta: dt.date | None = None             # at the current rate
+    envelope: str = ""
+
+    @property
+    def saved(self) -> Decimal:
+        return self.manual + self.from_envelope + self.from_rollover
+
+    @property
+    def remaining(self) -> Decimal:
+        return max(self.target - self.saved, ZERO)
+
+    @property
+    def done(self) -> bool:
+        return self.target > 0 and self.saved >= self.target
+
+    @property
+    def pct(self) -> int:
+        if self.target <= 0:
+            return 0
+        return int(min(self.saved / self.target, 1) * 100)
+
+    @property
+    def on_track(self) -> bool | None:
+        if self.done:
+            return True
+        if self.target_date is None or self.needed_per_pay is None:
+            return None
+        return self.eta is not None and self.eta <= self.target_date
+
+
+def goal_statuses(data: LedgerData, today: dt.date) -> list[GoalStatus]:
+    goals = [g for g in data.goals if g.active]
+    if not goals:
+        return []
+    current = current_period(data, today)
+    cats = {c.id: c for c in data.categories}
+    out = []
+    for g in goals:
+        st = GoalStatus(g.id, g.name, money(g.target or ZERO), g.target_date, money(g.saved or ZERO), ZERO, ZERO)
+        cat = cats.get(g.category_id) if g.category_id else None
+        if cat is not None:
+            st.envelope = cat.name
+            since = g.funded_since or current.start
+            for s, e in bounds_between(data, since, current.start):
+                line = next((x for x in past_period(data, s, e).categories if x.id == cat.id), None)
+                if line is not None:
+                    st.from_envelope += line.allocated - line.spent
+            line = next((x for x in current.categories if x.id == cat.id), None)
+            if line is not None and since <= current.start:
+                st.from_envelope += line.allocated - line.spent
+                paydays = max(len(current.income), 1)
+                st.per_pay = money(line.allocated / paydays)
+        for c in data.categories:
+            if sweep_goal(data, c) is g:
+                st.from_rollover += sum((x for x in leftovers(data, c, current.start) if x > 0), ZERO)
+        st.manual, st.from_envelope, st.from_rollover = money(st.manual), money(st.from_envelope), money(st.from_rollover)
+        _goal_forecast(data, today, current, st)
+        out.append(st)
+    return out
+
+
+def _goal_forecast(data: LedgerData, today: dt.date, current: Period, st: GoalStatus) -> None:
+    if st.done:
+        return
+    future = pay_dates(data, current.end + dt.timedelta(days=1), today + dt.timedelta(days=366 * 10))
+    if st.target_date is not None:
+        left = [d for d in future if d <= st.target_date]
+        st.paydays_left = len(left)
+        if left:
+            st.needed_per_pay = money(st.remaining / len(left))
+    if st.per_pay > 0 and future:
+        n = int((st.remaining / st.per_pay).to_integral_value(rounding="ROUND_CEILING"))
+        if n <= len(future):
+            st.eta = future[n - 1]
 
 
 # ---------------------------------------------------------------------------

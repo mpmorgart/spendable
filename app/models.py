@@ -132,6 +132,7 @@ class Bill(Base):
     autopay: Mapped[bool] = mapped_column(EncryptedBool("bills.autopay"))
     notes: Mapped[str | None] = mapped_column(EncryptedString("bills.notes"))
     active: Mapped[bool] = mapped_column(EncryptedBool("bills.active"))
+    subscription: Mapped[bool | None] = mapped_column(EncryptedBool("bills.subscription"))
 
 
 class Debt(Base):
@@ -162,6 +163,25 @@ class Category(Base):
     # Carry unspent (or overspent) money into the next pay period, counted from this date.
     rollover: Mapped[bool | None] = mapped_column(EncryptedBool("categories.rollover"))
     rollover_since: Mapped[dt.date | None] = mapped_column(EncryptedDate("categories.rollover_since"))
+    # With rollover on: send leftovers to this savings goal instead of the next period.
+    rollover_goal_id: Mapped[int | None] = mapped_column(Integer)  # Goal.id; ownership checked in code
+
+
+class Goal(Base):
+    """A savings goal. Progress = starting amount + money added by hand + every
+    allocation of its linked savings envelope (counted from funded_since) +
+    leftovers swept in from rollover envelopes."""
+
+    __tablename__ = "goals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("goals.name"))
+    target = mapped_column(EncryptedDecimal("goals.target"))
+    target_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("goals.target_date"))
+    saved = mapped_column(EncryptedDecimal("goals.saved"))
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
+    funded_since: Mapped[dt.date | None] = mapped_column(EncryptedDate("goals.funded_since"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("goals.active"))
 
 
 class Transaction(Base):
@@ -219,7 +239,7 @@ class LedgerVersion(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
 
 
-LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence)
+LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal)
 
 
 @event.listens_for(Session, "before_flush")

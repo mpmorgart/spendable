@@ -19,15 +19,28 @@
 </nav>
 {% endif %}
 
-<div class="split">
+<div class="split{% if spec.key == 'goals' %} goals-first{% endif %}">
   <section class="card chart-card" id="list-chart" data-live-region>
     <h2>{{ chart_title }}</h2>
     {% if spec.key == 'transactions' %}<p class="card-sub">Total {{ total | money }}</p>{% endif %}
+    {% if spec.key == 'goals' and goal_total %}<p class="card-sub">Targets add up to {{ goal_total | money }}</p>{% endif %}
     {{ ui.donut(chart, 'chart-list', 'Add some ' ~ spec.title | lower ~ ' to see the chart.') }}
+    {% if spec.key == 'bills' %}<a class="btn wide" href="/subscriptions">{{ ui.icon('repeat') }}<span>Subscriptions</span></a>{% endif %}
   </section>
 
   <section class="list-col" id="list-rows" data-live-region>
-    {% if spec.key == 'transactions' %}
+    {% if spec.key == 'goals' %}
+      {% if goals %}
+      <div class="goals">{% for st, color in goals %}{{ ui.goal_card(st, color, ledger.can_write) }}{% endfor %}</div>
+      {% else %}
+      <div class="empty-state small"><p>No savings goals yet. An emergency fund is a great first one.</p>
+        {% if ledger.can_write %}<a class="btn" href="/goals/new" data-sheet>Add goal</a>{% endif %}</div>
+      {% endif %}
+      {% if inactive %}
+      <h3 class="group-title">Paused</h3>
+      <div class="list">{% for o in inactive %}{{ ui.row('/goals/' ~ o.id ~ '/edit', {'title': o.name, 'amount': o.target, 'muted': True}, ledger.can_write) }}{% endfor %}</div>
+      {% endif %}
+    {% elif spec.key == 'transactions' %}
       {% for label, items in groups %}
       <h3 class="group-title">{{ label }}</h3>
       <div class="list">
@@ -68,6 +81,32 @@
     </div>
     {% endfor %}
   </div>
+</section>
+{% endif %}
+
+{% if spec.key == 'debts' and whatif %}
+<section class="card whatif" id="debt-whatif" data-live-region>
+  <h2>What if you paid more?</h2>
+  <p class="card-sub">Extra money each month, on top of your current payments, put toward the highest-interest debt first.</p>
+  <div class="whatif-control" hidden>
+    <label for="whatif-range" class="whatif-label">Extra each month: <strong class="whatif-amt">$0</strong></label>
+    <input type="range" id="whatif-range" min="0" max="{{ whatif | length - 1 }}" step="1" value="0" data-whatif>
+  </div>
+  <ul class="whatif-list">
+    {% for w in whatif %}
+    <li data-step="{{ loop.index0 }}" data-extra="{{ w.extra }}">
+      <span class="wi-extra">+{{ w.extra | money }}/mo</span>
+      {% if w.result.months %}
+      <span class="wi-date"><span class="eyebrow">Debt-free</span><strong>{{ w.result.payoff_date.strftime('%b %Y') }}</strong></span>
+      <span class="wi-int"><span class="eyebrow">Interest</span><strong>{{ w.result.total_interest | money }}</strong></span>
+      <span class="wi-save">{% if w.extra and w.months_saved is not none %}{{ w.months_saved }} month{{ 's' if w.months_saved != 1 }} sooner · save {{ w.interest_saved | money }}{% elif w.extra %}{% else %}Your current plan{% endif %}</span>
+      {% else %}
+      <span class="wi-date neg">Never paid off</span><span class="wi-int"></span>
+      <span class="wi-save">Payments don't cover the interest.</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
 </section>
 {% endif %}
 {% endblock %}

@@ -73,6 +73,14 @@
   {% if period.unallocated != 0 %}<p class="foot-note">{{ 'Unallocated this period' if period.unallocated > 0 else 'Over-allocated by' }}: <strong>{{ period.unallocated | abs | money }}</strong></p>{% endif %}
 </section>
 
+{% if goals %}
+<section class="card" id="card-goals" data-live-region>
+  <div class="card-head"><div><h2>Savings goals</h2><p class="card-sub">Your progress so far</p></div>
+  <a class="link" href="/goals">All goals</a></div>
+  <div class="goals compact">{% for st, color in goals %}{{ ui.goal_card(st, color, False) }}{% endfor %}</div>
+</section>
+{% endif %}
+
 <div class="grid2">
   <section class="card" id="card-upcoming" data-live-region>
     <div class="card-head"><div><h2>Bills &amp; paychecks</h2>
