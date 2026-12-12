@@ -3,7 +3,7 @@
 {% block title %}{{ 'Edit' if obj else 'New' }} {{ spec.singular }}{% endblock %}
 {% block content %}
 <div class="sheet-content">
-  <form method="post" action="/{{ spec.key }}/{{ (obj.id ~ '/edit') if obj else 'new' }}" class="form" id="item-form">
+  <form method="post" action="/{{ spec.key }}/{{ (obj.id ~ '/edit') if obj else 'new' }}" class="form" id="item-form" {% if spec.multipart %}enctype="multipart/form-data"{% endif %}>
     <div class="sheet-bar">
       <a class="sheet-cancel" href="/{{ spec.key }}" data-close>Cancel</a>
       <h1 class="sheet-title">{{ 'Edit' if obj else 'New' }} {{ spec.singular }}</h1>
@@ -37,6 +37,8 @@
           <select name="{{ f.name }}"><option value="">Next pay period</option>
             {% for g in goals %}<option value="{{ g.id }}" {% if g.id|string == v|string %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
           </select></label>
+      {% elif f.kind == 'tags' %}
+        <label class="cell"><span class="cell-label">{{ f.label }}</span><input type="text" name="{{ f.name }}" value="{{ v or '' }}" maxlength="300" placeholder="{{ f.placeholder }}" autocomplete="off" autocapitalize="none"></label>
       {% elif f.kind == 'textarea' %}
         <label class="cell stacked"><span class="cell-label">{{ f.label }}</span><textarea name="{{ f.name }}" maxlength="1000" rows="3" placeholder="Optional">{{ v or '' }}</textarea></label>
       {% elif f.kind == 'date' %}
@@ -51,8 +53,54 @@
       {% if f.help %}<p class="cell-help">{{ f.help }}</p>{% endif %}
     {% endfor %}
     </div>
+    {% if spec.key == 'transactions' %}
+    {% set splits = values.get('_splits') or [] %}
+    <details class="group split-box" {% if splits | selectattr(0) | list %}open{% endif %}>
+      <summary class="cell"><span>Split this expense</span>{{ ui.icon('chevron', 'chev') }}</summary>
+      <p class="cell-help">Move part of the amount to another category or tax line, like groceries and office supplies on one receipt. The rest stays above.</p>
+      {% for i in range(max_splits) %}
+      {% set sp = splits[i] if i < splits | length else ('', '', '') %}
+      <div class="split-row{% if i > 0 %} more{% endif %}{% if sp[0] %} shown{% endif %}">
+        <input type="text" inputmode="decimal" name="split_amount" value="{{ sp[0] }}" placeholder="0.00" aria-label="Split {{ i + 1 }} amount" autocomplete="off">
+        <select name="split_category" aria-label="Split {{ i + 1 }} category"><option value="">Uncategorized</option>
+          {% for c in categories %}<option value="{{ c.id }}" {% if c.id|string == sp[1]|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+        <select name="split_tax" aria-label="Split {{ i + 1 }} tax category">
+          {% for k, label in tax_choices.items() %}<option value="{{ k }}" {% if k == sp[2] %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </div>
+      {% endfor %}
+      <button type="button" class="link add-split" hidden>{{ ui.icon('plus') }} Add another part</button>
+    </details>
+    {% if split_parts %}
+    <div class="group parts">
+      <p class="cell-help">Other parts of this purchase</p>
+      {% for t, cat in split_parts %}<a class="cell" href="/transactions/{{ t.id }}/edit" data-sheet><span>{{ cat }}{% if t.tax_line %} <span class="pill">Business</span>{% endif %}</span><span class="row-amt">{{ t.amount | money }}</span></a>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="group">
+      <label class="cell receipt-pick"><span class="cell-label">{{ 'Add another receipt' if receipts else 'Receipt' }}</span>
+        <input type="file" name="receipt" accept="image/*,application/pdf"></label>
+      <p class="cell-help">A photo or PDF, up to 10 MB. Stored encrypted.</p>
+    </div>
+    {% endif %}
     <button type="submit" class="btn primary wide no-sheet">{{ 'Save' if obj else 'Add' }} {{ spec.singular | lower }}</button>
   </form>
+  {% if receipts %}
+  <div class="receipts">
+    {% for r in receipts %}
+    <figure class="receipt">
+      <a href="/receipts/{{ r.id }}" target="_blank" rel="noopener">
+        {% if r.content_type in ('image/jpeg', 'image/png', 'image/webp') %}<img src="/receipts/{{ r.id }}" alt="Receipt {{ r.filename }}" loading="lazy">
+        {% else %}<span class="receipt-file">{{ ui.icon('bill') }}<span>{{ r.content_type.split('/')[1] | upper }}</span></span>{% endif %}
+      </a>
+      <figcaption><span>{{ r.filename }}</span>
+        <form method="post" action="/receipts/{{ r.id }}/delete" data-confirm="Remove this receipt?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="link danger">Remove</button>
+        </form></figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if obj %}
   <form method="post" action="/{{ spec.key }}/{{ obj.id }}/delete" class="delete-form" data-confirm="Delete this {{ spec.singular | lower }}? This can't be undone.">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

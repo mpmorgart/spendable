@@ -8,6 +8,20 @@
 </div>
 
 {% if spec.key == 'transactions' %}
+<form class="search" method="get" action="/transactions" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search descriptions, notes, tags, amounts" aria-label="Search expenses" autocomplete="off" enterkeyhint="search">
+  {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+  {% if business %}<input type="hidden" name="business" value="1">{% endif %}
+</form>
+<div class="chips" role="group" aria-label="Filters">
+  {% set qs = ('q=' ~ q | urlencode) if q else '' %}
+  <a class="chip {% if business %}on{% endif %}" href="/transactions?{{ qs }}{% if tag %}&tag={{ tag | urlencode }}{% endif %}{% if not business %}&business=1{% endif %}">Business</a>
+  {% for t in all_tags %}
+  <a class="chip {% if t == tag %}on{% endif %}" href="/transactions?{{ qs }}{% if t != tag %}&tag={{ t | urlencode }}{% endif %}{% if business %}&business=1{% endif %}">#{{ t }}</a>
+  {% endfor %}
+  {% if searching %}<a class="chip clear" href="/transactions">Clear</a>{% endif %}
+</div>
+{% if not searching %}
 <nav class="month-nav" aria-label="Month">
   {% if prev_month %}<a class="btn icon-btn" href="/transactions?month={{ prev_month }}" aria-label="Previous month">{{ ui.icon('back') }}</a>{% endif %}
   <span class="month-label">{{ month_label or 'All time' }}</span>
@@ -18,11 +32,12 @@
   </div>
 </nav>
 {% endif %}
+{% endif %}
 
 <div class="split{% if spec.key == 'goals' %} goals-first{% endif %}">
   <section class="card chart-card" id="list-chart" data-live-region>
     <h2>{{ chart_title }}</h2>
-    {% if spec.key == 'transactions' %}<p class="card-sub">Total {{ total | money }}</p>{% endif %}
+    {% if spec.key == 'transactions' %}<p class="card-sub">{% if searching %}{{ result_count }} match{{ 'es' if result_count != 1 }} · {% endif %}Total {{ total | money }}</p>{% endif %}
     {% if spec.key == 'goals' and goal_total %}<p class="card-sub">Targets add up to {{ goal_total | money }}</p>{% endif %}
     {{ ui.donut(chart, 'chart-list', 'Add some ' ~ spec.title | lower ~ ' to see the chart.') }}
     {% if spec.key == 'bills' %}<a class="btn wide" href="/subscriptions">{{ ui.icon('repeat') }}<span>Subscriptions</span></a>{% endif %}
@@ -47,7 +62,7 @@
         {% for o, r in items %}{{ ui.row('/transactions/' ~ o.id ~ '/edit', r, ledger.can_write) }}{% endfor %}
       </div>
       {% else %}
-      <div class="empty-state small"><p>No expenses {{ 'in ' ~ month_label if month_label else 'yet' }}.</p></div>
+      <div class="empty-state small"><p>{% if searching %}Nothing matches that search.{% else %}No expenses {{ 'in ' ~ month_label if month_label else 'yet' }}.{% endif %}</p></div>
       {% endfor %}
     {% else %}
       {% if rows %}

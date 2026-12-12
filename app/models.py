@@ -20,7 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
-from .crypto import EncryptedBool, EncryptedDate, EncryptedDecimal, EncryptedInt, EncryptedString
+from .crypto import EncryptedBlob, EncryptedBool, EncryptedDate, EncryptedDecimal, EncryptedInt, EncryptedString
 from .db import Base
 
 
@@ -133,6 +133,7 @@ class Bill(Base):
     notes: Mapped[str | None] = mapped_column(EncryptedString("bills.notes"))
     active: Mapped[bool] = mapped_column(EncryptedBool("bills.active"))
     subscription: Mapped[bool | None] = mapped_column(EncryptedBool("bills.subscription"))
+    tax_line: Mapped[str | None] = mapped_column(EncryptedString("bills.tax_line"))  # business bill, see app/tax.py
 
 
 class Debt(Base):
@@ -197,6 +198,30 @@ class Transaction(Base):
     amount = mapped_column(EncryptedDecimal("transactions.amount"))
     description: Mapped[str] = mapped_column(EncryptedString("transactions.description"))
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    tags: Mapped[str | None] = mapped_column(EncryptedString("transactions.tags"))  # comma-separated
+    notes: Mapped[str | None] = mapped_column(EncryptedString("transactions.notes"))
+    # Business expense: the Schedule C line it belongs on (see app/tax.py). None = personal.
+    tax_line: Mapped[str | None] = mapped_column(EncryptedString("transactions.tax_line"))
+    # Parts of one split purchase share the id of the first part.
+    split_group: Mapped[int | None] = mapped_column(Integer, index=True)
+
+    @property
+    def tag_list(self) -> list[str]:
+        return [t for t in (self.tags or "").split(",") if t]
+
+
+class Receipt(Base):
+    """A receipt photo or PDF attached to an expense. The file itself is encrypted."""
+
+    __tablename__ = "receipts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    transaction_id: Mapped[int] = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(EncryptedString("receipts.filename"))
+    content_type: Mapped[str] = mapped_column(EncryptedString("receipts.content_type"))
+    size: Mapped[int] = mapped_column(EncryptedInt("receipts.size"))
+    data: Mapped[bytes] = mapped_column(EncryptedBlob("receipts.data"), deferred=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
 
 
 class Occurrence(Base):
@@ -239,7 +264,7 @@ class LedgerVersion(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
 
 
-LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal)
+LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal, Receipt)
 
 
 @event.listens_for(Session, "before_flush")
@@ -267,6 +292,15 @@ class AppSetting(Base):
 
 
 # All encrypted (table, column) pairs, used by the key rotation command.
+def encrypted_blob_columns():
+    from .crypto import EncryptedBlob
+
+    for table in Base.metadata.sorted_tables:
+        for col in table.columns:
+            if isinstance(col.type, EncryptedBlob):
+                yield table, col
+
+
 def encrypted_columns():
     from .crypto import _Encrypted
 

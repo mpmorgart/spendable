@@ -9,9 +9,9 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Text, inspect, text
+from sqlalchemy import LargeBinary, Text, inspect, text
 
-from .crypto import _Encrypted
+from .crypto import EncryptedBlob, _Encrypted
 from .db import engine
 
 MIGRATIONS = Path(__file__).parent / "migrations"
@@ -23,12 +23,16 @@ def render_item(type_, obj, autogen_context):
     """Encrypted columns hold ciphertext, so migrations declare them as plain TEXT."""
     if type_ == "type" and isinstance(obj, _Encrypted):
         return "sa.Text()"
+    if type_ == "type" and isinstance(obj, EncryptedBlob):
+        return "sa.LargeBinary()"
     return False
 
 
 def compare_type(context, inspected_column, metadata_column, inspected_type, metadata_type):
     if isinstance(metadata_type, _Encrypted):
         return not isinstance(inspected_type, Text)
+    if isinstance(metadata_type, EncryptedBlob):
+        return not isinstance(inspected_type, LargeBinary)
     return None
 
 

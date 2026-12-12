@@ -22,7 +22,7 @@ from decimal import Decimal
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy.types import Text, TypeDecorator
+from sqlalchemy.types import LargeBinary, Text, TypeDecorator
 
 from .config import get_settings
 
@@ -93,6 +93,30 @@ class KeyRing:
         except Exception as exc:  # noqa: BLE001
             raise CryptoError("Decryption failed (wrong key or tampered data)") from exc
 
+    def encrypt_bytes(self, data: bytes, context: str) -> bytes:
+        """Binary variant for files (receipts): b"v1:<key id>:" + nonce + ciphertext, no base64."""
+        nonce = os.urandom(12)
+        ct = self.current.aead.encrypt(nonce, data, context.encode())
+        return f"{_VERSION}:{self.current.id}:".encode() + nonce + ct
+
+    def decrypt_bytes(self, blob: bytes, context: str) -> bytes:
+        try:
+            version, key_id, payload = bytes(blob).split(b":", 2)
+        except ValueError as exc:
+            raise CryptoError("Malformed ciphertext") from exc
+        if version.decode() != _VERSION:
+            raise CryptoError(f"Unsupported ciphertext version {version!r}")
+        key = self.keys.get(key_id.decode())
+        if key is None:
+            raise CryptoError(f"No key available for key id {key_id!r}")
+        try:
+            return key.aead.decrypt(payload[:12], payload[12:], context.encode())
+        except Exception as exc:  # noqa: BLE001
+            raise CryptoError("Decryption failed (wrong key or tampered data)") from exc
+
+    def blob_needs_rotation(self, blob: bytes) -> bool:
+        return bytes(blob).split(b":", 2)[1].decode() != self.current.id
+
     def needs_rotation(self, token: str) -> bool:
         return token.split(":", 2)[1] != self.current.id
 
@@ -150,6 +174,27 @@ class _Encrypted(TypeDecorator):
         if value is None:
             return None
         return self.from_text(keyring().decrypt(value, self.context))
+
+
+class EncryptedBlob(TypeDecorator):
+    """Encrypted binary data (receipt files), stored as raw bytes."""
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def __init__(self, context: str, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.context = context
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return keyring().encrypt_bytes(bytes(value), self.context)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return keyring().decrypt_bytes(value, self.context)
 
 
 class EncryptedString(_Encrypted):

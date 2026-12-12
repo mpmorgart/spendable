@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import get_settings
 from .db import SessionLocal
-from .routers import account, admin, auth, finance, goals, live, occurrences
+from .routers import account, admin, auth, finance, goals, live, occurrences, receipts
 from .security import LoginRequired, PasswordChangeRequired, TwoFactorSetupRequired
 from .startup import init_db
 from .web import render
@@ -36,6 +36,7 @@ app.include_router(admin.router)
 app.include_router(live.router)
 app.include_router(occurrences.router)
 app.include_router(goals.router)
+app.include_router(receipts.router)
 
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
@@ -43,17 +44,32 @@ CSP = (
 )
 
 
+MAX_REQUEST_BYTES = 12 * 1024 * 1024  # a 10 MB receipt plus the rest of the form
+
+
+@app.middleware("http")
+async def limit_body(request: Request, call_next):
+    try:
+        length = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        length = 0
+    if length > MAX_REQUEST_BYTES:
+        return PlainTextResponse("That upload is too large (10 MB at most).", status_code=413)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     h = response.headers
-    h["Content-Security-Policy"] = CSP
+    if "content-security-policy" not in h:  # receipt files set a stricter one
+        h["Content-Security-Policy"] = CSP
     h["X-Content-Type-Options"] = "nosniff"
     h["X-Frame-Options"] = "DENY"
     h["Referrer-Policy"] = "no-referrer"
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
-    if not request.url.path.startswith("/static"):
+    if not request.url.path.startswith("/static") and "cache-control" not in h:
         h["Cache-Control"] = "no-store"
     if get_settings().secure_cookies:
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"

@@ -323,6 +323,26 @@
     openSheet(link.href);
   });
 
+  /* Split expense: start with one part, add more on request (all show without JS). */
+  document.addEventListener('click', (e) => {
+    const summary = e.target.closest('.split-box > summary');
+    if (summary) {
+      const box = summary.parentElement;
+      if (!box.classList.contains('js')) {
+        box.classList.add('js');
+        const add = $('.add-split', box);
+        add.hidden = !$('.split-row.more:not(.shown)', box);
+      }
+      return;
+    }
+    const add = e.target.closest('.add-split');
+    if (!add) return;
+    const box = add.closest('.split-box');
+    const next = $('.split-row.more:not(.shown)', box);
+    if (next) { next.classList.add('shown'); $('input', next).focus(); }
+    add.hidden = !$('.split-row.more:not(.shown)', box);
+  });
+
   /* ---------------- Forms ---------------- */
   document.addEventListener('change', (e) => {
     const form = e.target.closest('form[data-autosubmit]');

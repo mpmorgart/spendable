@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import sys
 
-from sqlalchemy import Text, select, type_coerce
+from sqlalchemy import LargeBinary, Text, select, type_coerce
 
 from .crypto import email_index, generate_key, keyring
 from .db import SessionLocal, engine
-from .models import User, encrypted_columns
+from .models import User, encrypted_blob_columns, encrypted_columns
 
 
 def rotate_key() -> None:
@@ -37,6 +37,15 @@ def rotate_key() -> None:
                     continue
                 new = kr.encrypt(kr.decrypt(value, ctx), ctx)
                 conn.execute(table.update().where(pk == pk_val).values({col.name: type_coerce(new, Text)}))
+                changed += 1
+        for table, col in encrypted_blob_columns():
+            raw = type_coerce(col, LargeBinary)
+            ctx = col.type.context
+            for pk_val, value in conn.execute(select(table.c.id, raw)).all():
+                if value is None or not kr.blob_needs_rotation(value):
+                    continue
+                new = kr.encrypt_bytes(kr.decrypt_bytes(value, ctx), ctx)
+                conn.execute(table.update().where(table.c.id == pk_val).values({col.name: type_coerce(new, LargeBinary)}))
                 changed += 1
     # Blind indexes depend on the key too.
     with SessionLocal() as db:

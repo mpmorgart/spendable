@@ -13,9 +13,9 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import budget, charts
+from .. import budget, charts, receipts, tax
 from ..db import get_db
-from ..models import Bill, Category, Debt, Goal, Paycheck, Transaction
+from ..models import Bill, Category, Debt, Goal, Paycheck, Receipt, Transaction
 from ..security import Ledger, audit, csrf_protect, ledger_read, ledger_write
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
 
@@ -48,7 +48,7 @@ def nice_date(d: dt.date, today: dt.date) -> str:
 class F:
     name: str
     label: str
-    kind: str = "text"  # text | textarea | money | signed_money | decimal | date | select | bool | int | category | goal
+    kind: str = "text"  # text | textarea | money | signed_money | decimal | date | select | bool | int | category | goal | tags
     required: bool = True
     options: dict[str, str] = field(default_factory=dict)
     help: str = ""
@@ -71,6 +71,9 @@ class Spec:
     intro: str = ""
     validate: Callable[[dict], None] | None = None
     on_save: Callable[[Any, dict, Session, Ledger], None] | None = None
+    # Runs after the row is flushed (so it has an id) with the raw form: uploads, splits.
+    on_form: Callable[[Any, Any, Session, Ledger], None] | None = None
+    multipart: bool = False
 
 
 def _validate_category(values: dict) -> None:
@@ -118,6 +121,8 @@ def _bill_row(o, c):
     parts = [budget.BILL_FREQUENCIES.get(o.frequency, o.frequency), f"due {nice_date(c['next'].get(o.id, o.next_due), c['today'])}"]
     if o.category:
         parts.append(o.category)
+    if o.tax_line:
+        parts.append("Business")
     return {"title": o.name, "amount": budget.money(o.amount), "subtitle": " · ".join(parts),
             "badge": "Subscription" if o.subscription else "Autopay" if o.autopay else None,
             "muted": not o.active, "dot": c["colors"].get(o.category or "")}
@@ -141,9 +146,64 @@ def _category_row(o, c):
 
 
 def _txn_row(o, c):
-    return {"title": o.description, "amount": budget.money(o.amount),
-            "subtitle": c["cat_names"].get(o.category_id, "Uncategorized"),
-            "dot": c["colors"].get(o.category_id, "other"), "refund": o.amount < 0}
+    parts = [c["cat_names"].get(o.category_id, "Uncategorized")]
+    if c.get("show_dates"):
+        parts.append(nice_date(o.date, c["today"]))
+    if o.split_group:
+        parts.append("split")
+    if o.id in c.get("with_receipts", ()):
+        parts.append("receipt")
+    parts += [f"#{t}" for t in o.tag_list]
+    line = tax.line(o.tax_line)
+    return {"title": o.description, "amount": budget.money(o.amount), "subtitle": " · ".join(parts),
+            "badge": "Business" if line else None, "dot": c["colors"].get(o.category_id, "other"),
+            "refund": o.amount < 0}
+
+
+MAX_SPLITS = 4
+
+
+def _txn_form(obj: Transaction, form, db: Session, ledger: Ledger) -> None:
+    """Split parts off the expense and attach a receipt."""
+    parts = []
+    for amount, cat, line in zip(form.getlist("split_amount"), form.getlist("split_category"),
+                                 form.getlist("split_tax"), strict=False):
+        if not str(amount).strip():
+            continue
+        value = parse_money(str(amount), "Split amount")
+        if value <= 0:
+            raise FormError("Split amounts must be more than zero.")
+        cid = None
+        if str(cat).strip():
+            try:
+                c = db.get(Category, int(cat))
+            except ValueError as exc:
+                raise FormError("Invalid category.") from exc
+            if not c or c.owner_id != ledger.owner_id:
+                raise FormError("Invalid category.")
+            cid = c.id
+        if str(line) not in tax.CHOICES:
+            raise FormError("Choose a valid tax category.")
+        parts.append((value, cid, str(line) or None))
+    if len(parts) > MAX_SPLITS:
+        raise FormError(f"An expense can be split at most {MAX_SPLITS} ways.")
+    if parts:
+        total = sum(v for v, _, _ in parts)
+        if obj.amount <= 0 or total >= obj.amount:
+            raise FormError(f"The split parts add up to ${total:,.2f}; they must be less than the expense "
+                            f"(${obj.amount:,.2f}) so part of it stays here.")
+        group = obj.split_group or obj.id
+        obj.split_group = group
+        obj.amount = obj.amount - total
+        for value, cid, line in parts:
+            db.add(Transaction(owner_id=ledger.owner_id, category_id=cid, date=obj.date, amount=value,
+                               description=obj.description, tags=obj.tags, tax_line=line, split_group=group,
+                               created_by=ledger.auth.user.id))
+    upload = form.get("receipt")
+    if upload is not None and not isinstance(upload, str) and upload.filename:
+        data, ctype, name = receipts.validate(upload)
+        db.add(Receipt(owner_id=ledger.owner_id, transaction_id=obj.id, filename=name, content_type=ctype,
+                       size=len(data), data=data))
 
 
 SPECS: dict[str, Spec] = {
@@ -177,6 +237,8 @@ SPECS: dict[str, Spec] = {
             F("subscription", "Subscription", "bool", default=False,
               help="Streaming, apps, memberships and other services you could cancel. They're listed together "
                    "under Subscriptions."),
+            F("tax_line", "Tax category", "select", required=False, options=tax.CHOICES,
+              help="For a business bill, the Schedule C line it goes on. Paid amounts show up in the tax export."),
             F("notes", "Notes", "textarea", required=False),
             F("active", "Active", "bool", default=True),
         ],
@@ -226,8 +288,14 @@ SPECS: dict[str, Spec] = {
             F("description", "Description", placeholder="What was it?"),
             F("category_id", "Category", "category", required=False),
             F("date", "Date", "date"),
+            F("tax_line", "Tax category", "select", required=False, options=tax.CHOICES,
+              help="Business expenses are grouped by Schedule C line for your tax export."),
+            F("tags", "Tags", "tags", required=False, placeholder="trip, kids, client-acme",
+              help="Separate tags with commas."),
+            F("notes", "Notes", "textarea", required=False),
         ],
         row=_txn_row, sort=lambda o: (-o.date.toordinal(), -o.id),
+        on_form=_txn_form, multipart=True,
     ),
     "goals": Spec(
         key="goals", model=Goal, title="Goals", singular="Goal", icon="goal",
@@ -300,6 +368,8 @@ def parse_form(spec: Spec, form, db: Session, owner_id: int) -> dict:
             if not cat or cat.owner_id != owner_id:  # never trust a foreign category id
                 raise FormError("Invalid category.")
             values[f.name] = cid
+        elif f.kind == "tags":
+            values[f.name] = parse_tags(raw)
         elif f.kind == "goal":
             try:
                 gid = int(raw)
@@ -312,6 +382,24 @@ def parse_form(spec: Spec, form, db: Session, owner_id: int) -> dict:
     if spec.validate:
         spec.validate(values)
     return values
+
+
+TAG_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789-_ ")
+
+
+def parse_tags(raw: str) -> str | None:
+    tags: list[str] = []
+    for t in raw.replace("#", ",").split(","):
+        t = " ".join(t.strip().lower().split())
+        if not t:
+            continue
+        if len(t) > 24 or not set(t) <= TAG_CHARS:
+            raise FormError("Tags can use letters, numbers, spaces, - and _, up to 24 characters each.")
+        if t not in tags:
+            tags.append(t)
+    if len(tags) > 10:
+        raise FormError("Use at most 10 tags.")
+    return ",".join(tags) or None
 
 
 def _get_owned(db: Session, spec: Spec, obj_id: int, ledger: Ledger):
@@ -331,9 +419,34 @@ def _form_ctx(spec: Spec, db: Session, ledger: Ledger, obj=None, values=None, er
                 values[f.name] = user_today(ledger)
             else:
                 values[f.name] = f.default
+        if obj is not None and spec.key == "transactions":
+            values["tags"] = ", ".join(obj.tag_list)
     goals = sorted(db.scalars(select(Goal).where(Goal.owner_id == ledger.owner_id)), key=lambda g: g.name.lower())
-    return {"spec": spec, "obj": obj, "values": values, "errors": errors or [],
-            "categories": _categories(db, ledger.owner_id), "goals": [g for g in goals if g.active]}
+    ctx = {"spec": spec, "obj": obj, "values": values, "errors": errors or [],
+           "categories": _categories(db, ledger.owner_id), "goals": [g for g in goals if g.active],
+           "tax_choices": tax.CHOICES, "max_splits": MAX_SPLITS, "receipts": [], "split_parts": []}
+    if spec.key == "transactions" and obj is not None and obj.id:
+        ids = [obj.id]
+        if obj.split_group:
+            ids = list(db.scalars(select(Transaction.id).where(Transaction.owner_id == ledger.owner_id)
+                                  .where(Transaction.split_group == obj.split_group)))
+        # A split purchase shares one receipt: show it on every part.
+        ctx["receipts"] = list(db.scalars(select(Receipt).where(Receipt.transaction_id.in_(ids))
+                                          .where(Receipt.owner_id == ledger.owner_id)))
+        if obj.split_group:
+            names = {c.id: c.name for c in ctx["categories"]}
+            ctx["split_parts"] = [(t, names.get(t.category_id, "Uncategorized")) for t in db.scalars(
+                select(Transaction).where(Transaction.owner_id == ledger.owner_id)
+                .where(Transaction.split_group == obj.split_group)) if t.id != obj.id]
+    return ctx
+
+
+def form_values(form) -> dict:
+    """Submitted values for re-showing a form after an error (split rows included)."""
+    values = {k: v for k, v in form.items() if isinstance(v, str)}
+    values["_splits"] = list(zip(form.getlist("split_amount"), form.getlist("split_category"),
+                                 form.getlist("split_tax"), strict=False))
+    return values
 
 
 def _next_dates(items, attr: str, freq_of, today: dt.date) -> dict[int, dt.date]:
@@ -396,7 +509,18 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
         extra["chart_title"] = "How this pay period is budgeted"
     elif spec.key == "transactions":
         ctx["colors"] = cat_colors
-        month = request.query_params.get("month") or f"{today:%Y-%m}"
+        with_receipts = set(db.scalars(select(Receipt.transaction_id).where(Receipt.owner_id == ledger.owner_id)))
+        groups_with = {o.split_group for o in items if o.split_group and o.id in with_receipts}
+        ctx["with_receipts"] = with_receipts | {o.id for o in items if o.split_group in groups_with}
+        qp = request.query_params
+        q, tag, biz = (qp.get("q") or "").strip()[:100], (qp.get("tag") or "").strip().lower()[:24], qp.get("business") == "1"
+        extra.update(q=q, tag=tag, business=biz,
+                     all_tags=sorted({t for o in items for t in o.tag_list}))
+        searching = bool(q or tag or biz)
+        if searching:
+            items = search_transactions(items, q, tag, biz, ctx["cat_names"])
+            ctx["show_dates"] = True
+        month = "all" if searching else (qp.get("month") or f"{today:%Y-%m}")
         if month != "all":
             try:
                 y, m = (int(x) for x in month.split("-"))
@@ -417,7 +541,9 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
         extra["chart"] = charts.donut(
             [(ctx["cat_names"].get(cid, "Uncategorized"), v, cat_colors.get(cid, "other")) for cid, v in by_cat.items()],
             "Spent")
-        extra["chart_title"] = f"Spending · {extra.get('month_label', 'all time')}"
+        extra["chart_title"] = "Search results" if searching else f"Spending · {extra.get('month_label', 'all time')}"
+        extra["searching"] = searching
+        extra["result_count"] = len(items)
         items = items[:500]
         groups: list[tuple[str, list]] = []
         for t in items:
@@ -442,6 +568,36 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
     return {"spec": spec, **extra}
 
 
+def search_transactions(items, q: str, tag: str, business: bool, cat_names: dict) -> list:
+    """Match in Python: every column is encrypted, so the database can't search them.
+    Each word must appear in the description, notes, tags, category or tax line;
+    a number also matches the amount exactly."""
+    words = q.lower().split()
+    out = []
+    for t in items:
+        if tag and tag not in t.tag_list:
+            continue
+        if business and not t.tax_line:
+            continue
+        line = tax.line(t.tax_line)
+        hay = " ".join([t.description, t.notes or "", " ".join(t.tag_list), cat_names.get(t.category_id, "uncategorized"),
+                        f"business {line.name}" if line else ""]).lower()
+        ok = True
+        for w in words:
+            if w in hay:
+                continue
+            try:
+                if Decimal(w.lstrip("$").replace(",", "")) == abs(t.amount):
+                    continue
+            except ArithmeticError:
+                pass
+            ok = False
+            break
+        if ok:
+            out.append(t)
+    return out
+
+
 def _register(spec: Spec) -> None:
     base = f"/{spec.key}"
 
@@ -463,7 +619,7 @@ def _register(spec: Spec) -> None:
             values = parse_form(spec, form, db, ledger.owner_id)
         except FormError as exc:
             return render(request, "finance/form.html",
-                          _form_ctx(spec, db, ledger, values=dict(form), errors=[str(exc)]), 400)
+                          _form_ctx(spec, db, ledger, values=form_values(form), errors=[str(exc)]), 400)
         obj = spec.model(owner_id=ledger.owner_id, **values)
         if spec.on_save:
             spec.on_save(obj, values, db, ledger)
@@ -471,6 +627,13 @@ def _register(spec: Spec) -> None:
             obj.created_by = ledger.auth.user.id
         db.add(obj)
         db.flush()
+        if spec.on_form:
+            try:
+                spec.on_form(obj, form, db, ledger)
+            except FormError as exc:
+                db.rollback()
+                return render(request, "finance/form.html",
+                              _form_ctx(spec, db, ledger, values=form_values(form), errors=[str(exc)]), 400)
         audit(db, f"{spec.key}.created", request, actor=ledger.auth.user,
               target_user_id=None if ledger.is_own else ledger.owner_id, detail=f"id={obj.id}")
         db.commit()
@@ -493,11 +656,20 @@ def _register(spec: Spec) -> None:
             values = parse_form(spec, form, db, ledger.owner_id)
         except FormError as exc:
             return render(request, "finance/form.html",
-                          _form_ctx(spec, db, ledger, obj=obj, values=dict(form), errors=[str(exc)]), 400)
+                          _form_ctx(spec, db, ledger, obj=obj, values=form_values(form), errors=[str(exc)]), 400)
         for k, v in values.items():
             setattr(obj, k, v)
         if spec.on_save:
             spec.on_save(obj, values, db, ledger)
+        if spec.on_form:
+            db.flush()
+            try:
+                spec.on_form(obj, form, db, ledger)
+            except FormError as exc:
+                db.rollback()
+                obj = _get_owned(db, spec, obj_id, ledger)
+                return render(request, "finance/form.html",
+                              _form_ctx(spec, db, ledger, obj=obj, values=form_values(form), errors=[str(exc)]), 400)
         audit(db, f"{spec.key}.updated", request, actor=ledger.auth.user,
               target_user_id=None if ledger.is_own else ledger.owner_id, detail=f"id={obj.id}")
         db.commit()
@@ -511,6 +683,9 @@ def _register(spec: Spec) -> None:
             from .occurrences import delete_for
 
             delete_for(db, ledger.owner_id, kind, obj.id)
+        if spec.key == "transactions":
+            for r in db.scalars(select(Receipt).where(Receipt.transaction_id == obj.id)):
+                db.delete(r)
         if spec.key == "goals":
             for c in db.scalars(select(Category).where(Category.owner_id == ledger.owner_id)):
                 if c.rollover_goal_id == obj.id:
