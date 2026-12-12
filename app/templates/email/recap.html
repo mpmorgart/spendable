@@ -9,7 +9,7 @@
 <title>{{ app_name }}</title>
 <style>
   body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
-  a { color: #007aff; }
+  a { color: #047864; }
   .num { font-variant-numeric: tabular-nums; }
   @media (max-width: 480px) {
     .wrap { padding: 12px 10px 24px !important; }
@@ -21,35 +21,35 @@
     .stat-val { font-size: 15px !important; }
   }
   @media (prefers-color-scheme: dark) {
-    .bg { background: #000000 !important; }
-    .card { background: #1c1c1e !important; }
-    .t1 { color: #ffffff !important; }
-    .t2 { color: #98989f !important; }
-    .sep { border-color: #38383a !important; }
-    .track { background: #2c2c2e !important; }
-    .date-tile { background: #2c2c2e !important; }
+    .bg { background: #0c1113 !important; }
+    .card { background: #141b1e !important; }
+    .t1 { color: #f1f5f9 !important; }
+    .t2 { color: #94a3b8 !important; }
+    .sep { border-color: #243035 !important; }
+    .track { background: #1b2427 !important; }
+    .date-tile { background: #1b2427 !important; }
     .warn { background: #3a2a14 !important; color: #ffffff !important; }
-    .note { background: #14243a !important; color: #ffffff !important; }
+    .note { background: #112a25 !important; color: #ffffff !important; }
     .over { color: #ff6961 !important; }
-    .gap { border-color: #1c1c1e !important; }
+    .gap { border-color: #141b1e !important; }
   }
 </style>
 </head>
 {%- set money_neg = period.available_to_spend < 0 -%}
-<body class="bg" style="margin:0;padding:0;background:#f2f2f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1c1e;">
+<body class="bg" style="margin:0;padding:0;background:#f2f6f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ period.available_to_spend | money }} available to spend · about {{ period.daily_allowance | money }} a day for {{ period.days_left }} day{{ 's' if period.days_left != 1 }}.</div>
-<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f2f7;">
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f6f7;">
 <tr><td align="center" class="wrap" style="padding:28px 16px 36px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 
   <!-- Header -->
   <tr><td style="padding:0 6px 14px;">
-    <p class="t2" style="margin:0;font-size:13px;font-weight:600;color:#8e8e93;">{{ today.strftime('%A, %B') }} {{ today.day }}</p>
-    <h1 class="t1" style="margin:2px 0 0;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#1c1c1e;">Hi {{ (user.display_name or '').split(' ')[0] or 'there' }}</h1>
+    <p class="t2" style="margin:0;font-size:13px;font-weight:600;color:#475569;">{{ today.strftime('%A, %B') }} {{ today.day }}</p>
+    <h1 class="t1" style="margin:2px 0 0;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#0f172a;">Hi {{ (user.display_name or '').split(' ')[0] or 'there' }}</h1>
   </td></tr>
 
   <!-- Hero -->
-  <tr><td style="border-radius:22px;background-color:{{ '#d70015' if money_neg else '#0a6cff' }};background-image:linear-gradient(135deg,{{ '#ff453a 0%,#c4001a 100%' if money_neg else '#3a95ff 0%,#0a6cff 45%,#4d3fd9 100%' }});">
+  <tr><td style="border-radius:22px;background-color:{{ '#d70015' if money_neg else '#047864' }};background-image:linear-gradient(135deg,{{ '#ff453a 0%,#c4001a 100%' if money_neg else '#047864 0%,#0369a1 100%' }});">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr><td class="pad" style="padding:24px 26px 8px;color:#ffffff;">
         <p style="margin:0;font-size:15px;font-weight:600;color:#ffffff;opacity:.88;">Available to Spend</p>
@@ -82,8 +82,8 @@
   <!-- Heads up -->
   <tr><td style="padding:12px 0 0;">
     {% for a in alerts %}
-    <div class="{{ 'warn' if a.level == 'warn' else 'note' }}" style="background:{{ '#fff1e0' if a.level == 'warn' else '#e8f1ff' }};color:#1c1c1e;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;{% if not loop.last %}margin-bottom:8px;{% endif %}">
-      <b style="color:{{ '#c93400' if a.level == 'warn' else '#0040dd' }};">{{ a.title }}</b><br>{{ a.body }}
+    <div class="{{ 'warn' if a.level == 'warn' else 'note' }}" style="background:{{ '#fff1e0' if a.level == 'warn' else '#ecfdf5' }};color:#0f172a;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;{% if not loop.last %}margin-bottom:8px;{% endif %}">
+      <b style="color:{{ '#c93400' if a.level == 'warn' else '#047864' }};">{{ a.title }}</b><br>{{ a.body }}
     </div>
     {% endfor %}
   </td></tr>
@@ -94,8 +94,8 @@
   <tr><td style="padding-top:12px;">
     <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
       <tr><td class="pad" style="padding:18px 20px 16px;">
-        <p class="t1" style="margin:0;font-size:17px;font-weight:600;color:#1c1c1e;">Where your paycheck goes</p>
-        <p class="t2" style="margin:2px 0 14px;font-size:13px;color:#8e8e93;">{{ period.income_total | money }} this pay period</p>
+        <p class="t1" style="margin:0;font-size:17px;font-weight:600;color:#0f172a;">Where your paycheck goes</p>
+        <p class="t2" style="margin:2px 0 14px;font-size:13px;color:#475569;">{{ period.income_total | money }} this pay period</p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius:6px;overflow:hidden;"><tr>
           {% for s in alloc %}<td class="gap" width="{{ s.pct }}%" style="height:12px;background:{{ s.color }};{% if not loop.last %}border-right:2px solid #ffffff;{% endif %}font-size:0;line-height:0;">&nbsp;</td>{% endfor %}
         </tr></table>
@@ -103,9 +103,9 @@
           {% for s in alloc %}
           <tr>
             <td width="18" style="padding:6px 0;"><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:{{ s.color }};"></span></td>
-            <td class="t1" style="padding:6px 0;color:#1c1c1e;">{{ s.label }}</td>
-            <td class="t1 num" align="right" style="padding:6px 0;font-weight:600;color:#1c1c1e;">{{ s.value | money }}</td>
-            <td class="t2 num" align="right" width="44" style="padding:6px 0;color:#8e8e93;font-size:13px;">{{ s.pct }}%</td>
+            <td class="t1" style="padding:6px 0;color:#0f172a;">{{ s.label }}</td>
+            <td class="t1 num" align="right" style="padding:6px 0;font-weight:600;color:#0f172a;">{{ s.value | money }}</td>
+            <td class="t2 num" align="right" width="44" style="padding:6px 0;color:#475569;font-size:13px;">{{ s.pct }}%</td>
           </tr>
           {% endfor %}
         </table>
@@ -119,18 +119,18 @@
   <tr><td style="padding-top:12px;">
     <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
       <tr><td class="pad" style="padding:18px 20px 10px;">
-        <p class="t1" style="margin:0 0 6px;font-size:17px;font-weight:600;color:#1c1c1e;">Budget</p>
+        <p class="t1" style="margin:0 0 6px;font-size:17px;font-weight:600;color:#0f172a;">Budget</p>
         {% for e in envelopes %}
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 12px;">
           <tr>
-            <td class="t1" style="font-size:15px;font-weight:500;color:#1c1c1e;">{{ e.name }}</td>
-            <td align="right" class="num {{ 'over' if e.over else 't2' }}" style="font-size:13px;color:{{ '#d70015' if e.over else '#8e8e93' }};">
-              {% if e.over %}<b>{{ (-e.remaining) | money }} over</b>{% else %}<b class="t1" style="color:#1c1c1e;">{{ e.remaining | money }}</b> left of {{ e.allocated | money }}{% endif %}
+            <td class="t1" style="font-size:15px;font-weight:500;color:#0f172a;">{{ e.name }}</td>
+            <td align="right" class="num {{ 'over' if e.over else 't2' }}" style="font-size:13px;color:{{ '#d70015' if e.over else '#475569' }};">
+              {% if e.over %}<b>{{ (-e.remaining) | money }} over</b>{% else %}<b class="t1" style="color:#0f172a;">{{ e.remaining | money }}</b> left of {{ e.allocated | money }}{% endif %}
             </td>
           </tr>
           <tr><td colspan="2" style="padding-top:7px;">
-            <table role="presentation" class="track" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9e9ee;border-radius:4px;"><tr>
-              {% if e.pct > 0 %}<td width="{{ e.pct }}%" style="height:8px;background:{{ '#ff3b30' if e.over else ('#ff9500' if e.pct >= 85 else '#34c759') }};border-radius:4px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+            <table role="presentation" class="track" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e2e8f0;border-radius:4px;"><tr>
+              {% if e.pct > 0 %}<td width="{{ e.pct }}%" style="height:8px;background:{{ '#ff3b30' if e.over else ('#ff9500' if e.pct >= 85 else '#0e7490') }};border-radius:4px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
               {% if e.pct < 100 %}<td style="height:8px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
             </tr></table>
           </td></tr>
@@ -145,27 +145,27 @@
   <tr><td style="padding-top:12px;">
     <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
       <tr><td class="pad" style="padding:18px 20px 8px;">
-        <p class="t1" style="margin:0 0 4px;font-size:17px;font-weight:600;color:#1c1c1e;">Due in the next 7 days</p>
+        <p class="t1" style="margin:0 0 4px;font-size:17px;font-weight:600;color:#0f172a;">Due in the next 7 days</p>
         {% if upcoming %}
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           {% for i in upcoming %}
           <tr>
-            <td width="54" style="padding:10px 0;{% if not loop.first %}border-top:1px solid #e5e5ea;{% endif %}" class="sep">
-              <div class="date-tile" style="width:42px;background:#f2f2f7;border-radius:10px;text-align:center;padding:5px 0;">
+            <td width="54" style="padding:10px 0;{% if not loop.first %}border-top:1px solid #e2e8f0;{% endif %}" class="sep">
+              <div class="date-tile" style="width:42px;background:#f2f6f7;border-radius:10px;text-align:center;padding:5px 0;">
                 <div style="font-size:10px;font-weight:700;color:#ff3b30;text-transform:uppercase;">{{ i.date.strftime('%b') }}</div>
-                <div class="t1" style="font-size:18px;font-weight:600;line-height:1.1;color:#1c1c1e;">{{ i.date.day }}</div>
+                <div class="t1" style="font-size:18px;font-weight:600;line-height:1.1;color:#0f172a;">{{ i.date.day }}</div>
               </div>
             </td>
-            <td style="padding:10px 0;{% if not loop.first %}border-top:1px solid #e5e5ea;{% endif %}" class="sep">
-              <div class="t1" style="font-size:15px;color:#1c1c1e;">{{ i.name }}</div>
-              <div class="t2" style="font-size:13px;color:#8e8e93;">{% if i.date == today %}Today{% elif (i.date - today).days == 1 %}Tomorrow{% else %}{{ i.date.strftime('%A') }}{% endif %}{% if i.note %} · {{ i.note }}{% endif %}</div>
+            <td style="padding:10px 0;{% if not loop.first %}border-top:1px solid #e2e8f0;{% endif %}" class="sep">
+              <div class="t1" style="font-size:15px;color:#0f172a;">{{ i.name }}</div>
+              <div class="t2" style="font-size:13px;color:#475569;">{% if i.date == today %}Today{% elif (i.date - today).days == 1 %}Tomorrow{% else %}{{ i.date.strftime('%A') }}{% endif %}{% if i.note %} · {{ i.note }}{% endif %}</div>
             </td>
-            <td align="right" class="t1 num sep" style="padding:10px 0;font-size:15px;font-weight:600;color:#1c1c1e;{% if not loop.first %}border-top:1px solid #e5e5ea;{% endif %}">{{ i.amount | money }}</td>
+            <td align="right" class="t1 num sep" style="padding:10px 0;font-size:15px;font-weight:600;color:#0f172a;{% if not loop.first %}border-top:1px solid #e2e8f0;{% endif %}">{{ i.amount | money }}</td>
           </tr>
           {% endfor %}
         </table>
         {% else %}
-        <p class="t2" style="margin:6px 0 12px;font-size:14px;color:#8e8e93;">Nothing due. Enjoy the quiet week.</p>
+        <p class="t2" style="margin:6px 0 12px;font-size:14px;color:#475569;">Nothing due. Enjoy the quiet week.</p>
         {% endif %}
       </td></tr>
     </table>
@@ -173,9 +173,9 @@
 
   <!-- Button -->
   <tr><td align="center" style="padding:22px 0 6px;">
-    <a href="{{ base_url }}/" style="display:inline-block;background:#007aff;color:#ffffff;text-decoration:none;font-size:16px;font-weight:600;padding:13px 28px;border-radius:999px;">Open {{ app_name }}</a>
+    <a href="{{ base_url }}/" style="display:inline-block;background:#047864;color:#ffffff;text-decoration:none;font-size:16px;font-weight:600;padding:13px 28px;border-radius:999px;">Open {{ app_name }}</a>
   </td></tr>
-  <tr><td align="center" class="t2" style="padding:14px 20px 0;font-size:12px;line-height:1.5;color:#8e8e93;">
+  <tr><td align="center" class="t2" style="padding:14px 20px 0;font-size:12px;line-height:1.5;color:#475569;">
     You get this because daily recaps are on. Turn them off in Account settings.
   </td></tr>
 
