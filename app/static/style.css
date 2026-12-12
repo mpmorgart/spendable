@@ -745,3 +745,4 @@ button.link.danger { color: var(--red-text); }
   white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); opacity: 0; transition: opacity .12s; }
 .tip.on { opacity: 1; }
 @media (max-width: 640px) { .wide-only { display: none; } .spark { width: 48px; } }
+.cell-sub { display: block; font-size: 12px; color: var(--label2); font-weight: 400; }

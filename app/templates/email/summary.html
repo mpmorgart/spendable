@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<title>{{ app_name }}</title>
+<style>
+  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+  a { color: #007aff; }
+  .num { font-variant-numeric: tabular-nums; }
+  @media (max-width: 480px) {
+    .wrap { padding: 12px 10px 24px !important; }
+    .pad { padding-left: 18px !important; padding-right: 18px !important; }
+    .hero-amt { font-size: 44px !important; }
+    .stat { padding: 0 3px !important; }
+    .stat-box { padding: 9px 9px !important; }
+    .stat-lbl { font-size: 11px !important; }
+    .stat-val { font-size: 15px !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .bg { background: #000000 !important; }
+    .card { background: #1c1c1e !important; }
+    .t1 { color: #ffffff !important; }
+    .t2 { color: #98989f !important; }
+    .sep { border-color: #38383a !important; }
+    .track { background: #2c2c2e !important; }
+    .date-tile { background: #2c2c2e !important; }
+    .warn { background: #3a2a14 !important; color: #ffffff !important; }
+    .note { background: #14243a !important; color: #ffffff !important; }
+    .over { color: #ff6961 !important; }
+    .gap { border-color: #1c1c1e !important; }
+  }
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f2f2f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1c1e;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ hero_label }}: {{ hero_value | money }}. {{ hero_note }}</div>
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f2f7;">
+<tr><td align="center" class="wrap" style="padding:28px 16px 36px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+
+  <tr><td style="padding:0 6px 14px;">
+    <p class="t2" style="margin:0;font-size:13px;font-weight:600;color:#8e8e93;">{{ subtitle }}</p>
+    <h1 class="t1" style="margin:2px 0 0;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#1c1c1e;">{{ title }}</h1>
+  </td></tr>
+
+  {%- set neg = hero_value < 0 %}
+  <tr><td style="border-radius:22px;background-color:{{ '#d70015' if neg else ('#ff7a00' if kind == 'alerts' else '#0a6cff') }};background-image:linear-gradient(135deg,{{ '#ff453a 0%,#c4001a 100%' if neg else ('#ffab3a 0%,#ff6a00 100%' if kind == 'alerts' else '#3a95ff 0%,#0a6cff 45%,#4d3fd9 100%') }});">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td class="pad" style="padding:24px 26px {{ '8px' if stats else '22px' }};color:#ffffff;">
+        <p style="margin:0;font-size:15px;font-weight:600;color:#ffffff;opacity:.88;">{{ hero_label }}</p>
+        <p class="hero-amt num" style="margin:4px 0 2px;font-size:48px;line-height:1.05;font-weight:700;letter-spacing:-.035em;color:#ffffff;">{{ hero_value | money }}</p>
+        {% if hero_note %}<p style="margin:0;font-size:15px;color:#ffffff;opacity:.92;">{{ hero_note }}</p>{% endif %}
+      </td></tr>
+      {% if stats %}
+      <tr><td class="pad" style="padding:14px 18px 20px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          {% for label, value in stats %}
+          <td class="stat" width="33%" style="padding:0 4px;">
+            <div class="stat-box" style="background:rgba(255,255,255,.16);border-radius:12px;padding:10px 12px;">
+              <div class="stat-lbl" style="font-size:12px;font-weight:600;color:#ffffff;opacity:.85;">{{ label }}</div>
+              <div class="num stat-val" style="font-size:18px;font-weight:700;color:#ffffff;margin-top:2px;">{{ value | money if value is not integer else value }}</div>
+            </div>
+          </td>
+          {% endfor %}
+        </tr></table>
+      </td></tr>
+      {% endif %}
+    </table>
+  </td></tr>
+
+  {% if alerts %}
+  <tr><td style="padding:12px 0 0;">
+    {% for a in alerts %}
+    <div class="{{ 'warn' if a.level == 'warn' else 'note' }}" style="background:{{ '#fff1e0' if a.level == 'warn' else '#e8f1ff' }};color:#1c1c1e;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;{% if not loop.last %}margin-bottom:8px;{% endif %}">
+      <b style="color:{{ '#c93400' if a.level == 'warn' else '#0040dd' }};">{{ a.title }}</b><br>{{ a.body }}
+    </div>
+    {% endfor %}
+  </td></tr>
+  {% endif %}
+
+  {% if notes %}
+  <tr><td style="padding-top:12px;">
+    <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
+      <tr><td class="pad t1" style="padding:16px 20px;font-size:15px;line-height:1.5;color:#1c1c1e;">
+        {% for n in notes %}<p style="margin:{{ '0' if loop.first else '8px' }} 0 0;">{{ n }}</p>{% endfor %}
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endif %}
+
+  {% if categories %}
+  <tr><td style="padding-top:12px;">
+    <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
+      <tr><td class="pad" style="padding:18px 20px 10px;">
+        <p class="t1" style="margin:0 0 6px;font-size:17px;font-weight:600;color:#1c1c1e;">Where it went</p>
+        {% for c in categories %}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:9px 0 11px;">
+          <tr>
+            <td class="t1" style="font-size:15px;color:#1c1c1e;"><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:{{ c.color }};margin-right:6px;"></span>{{ c.name }}</td>
+            <td align="right" class="t1 num" style="font-size:15px;font-weight:600;color:#1c1c1e;">{{ c.value | money }}</td>
+          </tr>
+          <tr><td colspan="2" style="padding-top:6px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+              <td width="{{ c.pct }}%" style="height:6px;background:{{ c.color }};border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>
+              {% if c.pct < 100 %}<td style="height:6px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+            </tr></table>
+          </td></tr>
+        </table>
+        {% endfor %}
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endif %}
+
+  {% for heading, rows in [('Biggest expenses', biggest), ('Due in the next 7 days', upcoming)] if rows %}
+  <tr><td style="padding-top:12px;">
+    <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
+      <tr><td class="pad" style="padding:16px 20px 8px;">
+        <p class="t1" style="margin:0 0 4px;font-size:17px;font-weight:600;color:#1c1c1e;">{{ heading }}</p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          {% for name, d, amount in rows %}
+          <tr>
+            <td class="sep" style="padding:10px 0;{% if not loop.first %}border-top:1px solid #e5e5ea;{% endif %}">
+              <div class="t1" style="font-size:15px;color:#1c1c1e;">{{ name }}</div>
+              <div class="t2" style="font-size:13px;color:#8e8e93;">{{ d.strftime('%a, %b') }} {{ d.day }}</div></td>
+            <td align="right" class="t1 num sep" style="padding:10px 0;font-size:15px;font-weight:600;color:#1c1c1e;{% if not loop.first %}border-top:1px solid #e5e5ea;{% endif %}">{{ amount | money }}</td>
+          </tr>
+          {% endfor %}
+        </table>
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endfor %}
+
+  {% if goals %}
+  <tr><td style="padding-top:12px;">
+    <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border-radius:18px;">
+      <tr><td class="pad" style="padding:18px 20px 10px;">
+        <p class="t1" style="margin:0 0 6px;font-size:17px;font-weight:600;color:#1c1c1e;">Savings goals</p>
+        {% for g in goals %}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:9px 0 11px;">
+          <tr><td class="t1" style="font-size:15px;color:#1c1c1e;">{{ g.name }}{% if g.done %} &#10003;{% endif %}</td>
+            <td align="right" class="t2 num" style="font-size:13px;color:#8e8e93;"><b class="t1" style="color:#1c1c1e;">{{ g.saved | money }}</b> of {{ g.target | money }}</td></tr>
+          <tr><td colspan="2" style="padding-top:6px;">
+            <table role="presentation" class="track" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9e9ee;border-radius:4px;"><tr>
+              {% if g.pct > 0 %}<td width="{{ g.pct }}%" style="height:8px;background:#34c759;border-radius:4px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+              {% if g.pct < 100 %}<td style="height:8px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+            </tr></table></td></tr>
+        </table>
+        {% endfor %}
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endif %}
+
+  <tr><td align="center" style="padding:22px 0 6px;">
+    <a href="{{ base_url }}{{ '/trends' if kind != 'alerts' else '/' }}" style="display:inline-block;background:#007aff;color:#ffffff;text-decoration:none;font-size:16px;font-weight:600;padding:13px 28px;border-radius:999px;">Open {{ app_name }}</a>
+  </td></tr>
+  <tr><td align="center" class="t2" style="padding:14px 20px 0;font-size:12px;line-height:1.5;color:#8e8e93;">
+    You get this because {{ {'weekly': 'weekly summaries', 'monthly': 'monthly summaries', 'alerts': 'alert emails'}[kind] }} are on. Change that in Account settings.
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>

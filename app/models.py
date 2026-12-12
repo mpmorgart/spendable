@@ -62,6 +62,12 @@ class User(Base):
     daily_email: Mapped[bool] = mapped_column(EncryptedBool("users.daily_email"))
     email_hour: Mapped[int] = mapped_column(EncryptedInt("users.email_hour"))
     last_email_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_email_date"))
+    weekly_email: Mapped[bool | None] = mapped_column(EncryptedBool("users.weekly_email"))    # Mondays
+    monthly_email: Mapped[bool | None] = mapped_column(EncryptedBool("users.monthly_email"))  # the 1st
+    alert_email: Mapped[bool | None] = mapped_column(EncryptedBool("users.alert_email"))      # when daily is off
+    last_weekly_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_weekly_date"))
+    last_monthly_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_monthly_date"))
+    last_alert_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("users.last_alert_date"))
 
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime)

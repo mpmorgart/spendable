@@ -11,7 +11,7 @@ from email.utils import formatdate, make_msgid
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
-from . import budget
+from . import alerts, budget
 from .charts import allocation_items
 from .config import get_settings
 from .models import User
@@ -117,6 +117,7 @@ def render_recap(db: Session, user: User, today: dt.date) -> tuple[str, str, str
         "period": period,
         "upcoming": upcoming,
         "yesterday_spent": yesterday_spent,
+        "alerts": alerts.for_ledger(data, today, period),
         "base_url": get_settings().base_url.rstrip("/"),
         "app_name": get_settings().app_name,
     }
@@ -129,3 +130,32 @@ def render_recap(db: Session, user: User, today: dt.date) -> tuple[str, str, str
 def send_recap(db: Session, user: User, today: dt.date) -> None:
     subject, text, html = render_recap(db, user, today)
     send_email(user.email, subject, text, html)
+
+
+SUMMARY_KINDS = ("weekly", "monthly", "alerts")
+
+
+def render_summary(db: Session, user: User, today: dt.date, kind: str) -> tuple[str, str, str] | None:
+    """Weekly or monthly summary, or the alerts-only email (None when there's nothing to say)."""
+    from . import summaries
+
+    if kind == "weekly":
+        built = summaries.weekly(db, user, today)
+    elif kind == "monthly":
+        built = summaries.monthly(db, user, today)
+    else:
+        built = summaries.alert_email(db, user, today)
+    if built is None:
+        return None
+    subject, ctx = built
+    ctx.update(base_url=get_settings().base_url.rstrip("/"), app_name=get_settings().app_name)
+    return subject, _env.get_template("summary.txt").render(**ctx), _env.get_template("summary.html").render(**ctx)
+
+
+def send_summary(db: Session, user: User, today: dt.date, kind: str) -> bool:
+    built = render_summary(db, user, today, kind)
+    if built is None:
+        return False
+    subject, text, html = built
+    send_email(user.email, subject, text, html)
+    return True

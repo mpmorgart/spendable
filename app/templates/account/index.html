@@ -23,6 +23,12 @@
         <select name="email_hour">{% for h in range(24) %}<option value="{{ h }}" {% if h == user.email_hour %}selected{% endif %}>{{ '%d:00 %s' % ((h % 12) or 12, 'AM' if h < 12 else 'PM') }}</option>{% endfor %}</select></label>
     </div>
     <p class="cell-help">A recap of your budget, including how much you can still spend, sent each morning in your time zone.</p>
+    <div class="group">
+      <label class="cell switch-cell"><span>Weekly summary <span class="cell-sub">Mondays</span></span><input type="checkbox" class="switch" role="switch" name="weekly_email" {% if user.weekly_email %}checked{% endif %}></label>
+      <label class="cell switch-cell"><span>Monthly review <span class="cell-sub">On the 1st</span></span><input type="checkbox" class="switch" role="switch" name="monthly_email" {% if user.monthly_email %}checked{% endif %}></label>
+      <label class="cell switch-cell"><span>Alert emails <span class="cell-sub">Only when something needs attention</span></span><input type="checkbox" class="switch" role="switch" name="alert_email" {% if user.alert_email %}checked{% endif %}></label>
+    </div>
+    <p class="cell-help">Summaries arrive at the same hour as the daily recap. Alerts (spending ahead of pace, an envelope over budget, bills overdue or due tomorrow) are already in the daily recap, so alert emails are only sent on days without one.</p>
     <div class="btn-row">
       <button type="submit" class="btn primary">Save</button>
     </div>
@@ -30,6 +36,8 @@
   <form method="post" action="/account/email/test" class="mt-s">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" class="btn">{{ ui.icon('mail') }}<span>Send today's recap now</span></button>
+    <button type="submit" class="btn" name="kind" value="weekly"><span>Send a weekly summary</span></button>
+    <button type="submit" class="btn" name="kind" value="monthly"><span>Send a monthly review</span></button>
   </form>
 </div>
 

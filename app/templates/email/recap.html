@@ -28,7 +28,8 @@
     .sep { border-color: #38383a !important; }
     .track { background: #2c2c2e !important; }
     .date-tile { background: #2c2c2e !important; }
-    .warn { background: #3a1d1d !important; color: #ff6961 !important; }
+    .warn { background: #3a2a14 !important; color: #ffffff !important; }
+    .note { background: #14243a !important; color: #ffffff !important; }
     .over { color: #ff6961 !important; }
     .gap { border-color: #1c1c1e !important; }
   }
@@ -77,11 +78,14 @@
     </table>
   </td></tr>
 
-  {% if period.is_shortfall %}
+  {% if alerts %}
+  <!-- Heads up -->
   <tr><td style="padding:12px 0 0;">
-    <div class="warn" style="background:#ffe5e3;color:#c4001a;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;">
-      <b>Heads up:</b> bills, debts and savings are {{ (-period.spendable) | money }} more than this paycheck.
+    {% for a in alerts %}
+    <div class="{{ 'warn' if a.level == 'warn' else 'note' }}" style="background:{{ '#fff1e0' if a.level == 'warn' else '#e8f1ff' }};color:#1c1c1e;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;{% if not loop.last %}margin-bottom:8px;{% endif %}">
+      <b style="color:{{ '#c93400' if a.level == 'warn' else '#0040dd' }};">{{ a.title }}</b><br>{{ a.body }}
     </div>
+    {% endfor %}
   </td></tr>
   {% endif %}
 

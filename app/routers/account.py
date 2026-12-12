@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..crypto import email_index
 from ..db import get_db
-from ..emailer import EmailNotConfigured, send_recap
+from ..emailer import EmailNotConfigured, send_recap, send_summary
 from ..models import LedgerShare, User, UserSession
 from ..permissions import FINANCE_SHARE
 from ..security import (
@@ -54,6 +54,9 @@ def update_profile(
     timezone: str = Form("UTC"),
     daily_email: str = Form(""),
     email_hour: int = Form(7),
+    weekly_email: str = Form(""),
+    monthly_email: str = Form(""),
+    alert_email: str = Form(""),
     auth: Auth = Depends(current_auth),
     db: Session = Depends(get_db),
 ):
@@ -68,15 +71,24 @@ def update_profile(
     user.timezone = timezone
     user.daily_email = daily_email == "on"
     user.email_hour = email_hour
+    user.weekly_email = weekly_email == "on"
+    user.monthly_email = monthly_email == "on"
+    user.alert_email = alert_email == "on"
     audit(db, "account.profile_updated", request, actor=user, target_user_id=user.id)
     db.commit()
     return redirect("/account", "Profile saved.")
 
 
 @router.post("/account/email/test", dependencies=[Depends(csrf_protect)])
-def send_test_recap(request: Request, auth: Auth = Depends(current_auth), db: Session = Depends(get_db)):
+def send_test_recap(request: Request, kind: str = Form(""), auth: Auth = Depends(current_auth),
+                    db: Session = Depends(get_db)):
     today = dt.datetime.now(ZoneInfo(auth.user.timezone or "UTC")).date()
     try:
+        if kind in ("weekly", "monthly"):
+            send_summary(db, auth.user, today, kind)
+            audit(db, "account.test_summary_sent", request, actor=auth.user, detail=kind)
+            db.commit()
+            return redirect("/account", f"{kind.title()} summary sent to your address.")
         send_recap(db, auth.user, today)
     except EmailNotConfigured as exc:
         return redirect("/account", str(exc), "error")

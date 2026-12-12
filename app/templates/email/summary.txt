@@ -1,0 +1,26 @@
+{{ app_name }}: {{ title }} ({{ subtitle }})
+
+Hi {{ (user.display_name or '').split(' ')[0] or 'there' }},
+
+{{ hero_label | upper }}: {{ hero_value | money }}
+{% if hero_note %}{{ hero_note }}
+{% endif %}{% for label, value in stats %}  {{ label }}: {{ value | money if value is not integer else value }}
+{% endfor %}{% if alerts %}
+HEADS UP
+{% for a in alerts %}  * {{ a.title }}: {{ a.body }}
+{% endfor %}{% endif %}{% for n in notes %}
+{{ n }}{% endfor %}
+{% if categories %}
+WHERE IT WENT
+{% for c in categories %}  {{ c.name }}: {{ c.value | money }}
+{% endfor %}{% endif %}{% if biggest %}
+BIGGEST EXPENSES
+{% for name, d, amount in biggest %}  {{ d.strftime('%a %b %d') }}  {{ name }}  {{ amount | money }}
+{% endfor %}{% endif %}{% if upcoming %}
+DUE IN THE NEXT 7 DAYS
+{% for name, d, amount in upcoming %}  {{ d.strftime('%a %b %d') }}  {{ name }}  {{ amount | money }}
+{% endfor %}{% endif %}{% if goals %}
+SAVINGS GOALS
+{% for g in goals %}  {{ g.name }}: {{ g.saved | money }} of {{ g.target | money }} ({{ g.pct }}%)
+{% endfor %}{% endif %}
+Open {{ app_name }}: {{ base_url }}/

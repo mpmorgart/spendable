@@ -12,9 +12,10 @@ This pay period
   Savings:        {{ period.savings_total | money }}
   Spent so far:   {{ period.spent | money }}
   Spent yesterday: {{ yesterday_spent | money }}
-{% if period.is_shortfall %}
-WARNING: bills, debts and savings exceed income this period by {{ (-period.spendable) | money }}.
-{% endif %}
+{% if alerts %}
+HEADS UP
+{% for a in alerts %}  * {{ a.title }}: {{ a.body }}
+{% endfor %}{% endif %}
 Envelopes
 {% for c in period.categories %}  {{ c.name }}: {{ c.remaining | money }} left of {{ c.allocated | money }}
 {% else %}  (no categories set up)

@@ -1,4 +1,4 @@
-"""Daily email scheduler. Runs as its own container: python -m app.scheduler
+"""Email scheduler (daily recap, weekly and monthly summaries, alerts). Runs as its own container: python -m app.scheduler
 
 Every few minutes it checks each user who opted in. When the user's local time
 has reached their chosen hour and they haven't had today's email, it is sent.
@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from .config import get_settings
 from .db import SessionLocal
-from .emailer import send_recap, smtp_configured
+from .emailer import send_recap, send_summary, smtp_configured
 from .models import User
 from .startup import init_db
 
@@ -26,31 +26,48 @@ log = logging.getLogger("finance_tracker.scheduler")
 
 
 def run_once(now_utc: dt.datetime | None = None) -> int:
+    """Send whatever is due for each user at or after their chosen hour: the daily
+    recap, the weekly summary (Mondays), the monthly review (the 1st) and, on days
+    without a daily recap, an alert email if something needs attention. Each kind
+    keeps its own last-sent date, updated only after a successful send."""
     if not smtp_configured():
-        log.warning("SMTP not configured; skipping daily emails")
+        log.warning("SMTP not configured; skipping emails")
         return 0
     now_utc = now_utc or dt.datetime.now(dt.UTC)
     sent = 0
     with SessionLocal() as db:
         for user in db.scalars(select(User).where(User.is_active.is_(True))):
-            if not user.daily_email:
-                continue
             try:
                 local = now_utc.astimezone(ZoneInfo(user.timezone or "UTC"))
             except Exception:  # noqa: BLE001
                 local = now_utc
             today = local.date()
-            if local.hour < user.email_hour or user.last_email_date == today:
+            if local.hour < user.email_hour:
                 continue
-            try:
-                send_recap(db, user, today)
-                user.last_email_date = today
-                db.commit()
-                sent += 1
-                log.info("Sent daily recap to user id=%s", user.id)
-            except Exception:  # noqa: BLE001
-                db.rollback()
-                log.exception("Failed to send daily recap to user id=%s", user.id)
+            jobs = []
+            if user.daily_email and user.last_email_date != today:
+                jobs.append(("daily", "last_email_date"))
+            if user.weekly_email and today.weekday() == 0 and user.last_weekly_date != today:
+                jobs.append(("weekly", "last_weekly_date"))
+            if user.monthly_email and today.day == 1 and user.last_monthly_date != today:
+                jobs.append(("monthly", "last_monthly_date"))
+            if user.alert_email and not user.daily_email and user.last_alert_date != today:
+                jobs.append(("alerts", "last_alert_date"))
+            for kind, field in jobs:
+                try:
+                    if kind == "daily":
+                        send_recap(db, user, today)
+                        did_send = True
+                    else:
+                        did_send = send_summary(db, user, today, kind)
+                    setattr(user, field, today)  # also when an alert email had nothing to say
+                    db.commit()
+                    sent += int(did_send)
+                    if did_send:
+                        log.info("Sent %s email to user id=%s", kind, user.id)
+                except Exception:  # noqa: BLE001
+                    db.rollback()
+                    log.exception("Failed to send %s email to user id=%s", kind, user.id)
     return sent
 
 
