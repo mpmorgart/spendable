@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Schedule C summary {{ r.year }}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="print-doc">
+<main>
+  <div class="print-bar no-print">
+    <a class="btn" href="/tax?year={{ r.year }}">{{ '←' }} Back</a>
+    <button type="button" class="btn primary" data-print>Print or save as PDF</button>
+  </div>
+  <header>
+    <h1>Business expenses {{ r.year }}</h1>
+    <p>Schedule C (Form 1040) summary · {{ owner.display_name }} · prepared {{ today.strftime('%B %-d, %Y') }}{% if r.year == today.year %} · year to date{% endif %}</p>
+  </header>
+
+  <h2>Part II: Expenses</h2>
+  <table>
+    <thead><tr><th>Line</th><th>Expense</th><th class="num">Items</th><th class="num">Paid</th><th class="num">Deductible</th></tr></thead>
+    <tbody>
+    {% for t in r.expense_lines %}
+      <tr><td>{{ t.line.number }}</td><td>{{ t.line.name }}</td><td class="num">{{ t.count }}</td><td class="num">{{ t.gross | money }}</td><td class="num">{{ t.deductible | money }}</td></tr>
+    {% else %}
+      <tr><td colspan="5">No business expenses recorded.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td>28</td><td>Total expenses</td><td></td><td></td><td class="num">{{ r.deductible | money }}</td></tr></tfoot>
+  </table>
+  {% if r.cogs %}
+  <h2>Part III: Cost of goods sold</h2>
+  <table><tbody><tr><td>36</td><td>Purchases</td><td class="num">{{ r.cogs.count }}</td><td class="num">{{ r.cogs.gross | money }}</td></tr></tbody></table>
+  {% endif %}
+
+  {% if r.items %}
+  <h2>Itemized</h2>
+  <table class="items">
+    <thead><tr><th>Date</th><th>Description</th><th>Line</th><th class="num">Amount</th><th class="num">Deductible</th><th>Receipt</th></tr></thead>
+    <tbody>
+    {% for i in r.items %}
+      <tr><td>{{ i.date.strftime('%b %-d') }}</td><td>{{ i.description }}{% if i.source == 'Bill' %} <em>(bill)</em>{% endif %}</td><td>{{ i.line.number }}</td>
+        <td class="num">{{ i.amount | money }}</td><td class="num">{{ i.deductible | money }}</td>
+        <td>{% if i.receipts %}Yes{% elif i.source == 'Bill' %}{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <p class="fine">Cash basis: expenses count in the year paid. Business meals counted at 50%. Prepared from your own records in Finance Tracker; this is a bookkeeping aid, not tax advice.</p>
+</main>
+<script src="/static/print.js" defer></script>
+</body>
+</html>

@@ -2,12 +2,12 @@
  *
  * Privacy: pages you open are kept in this device's cache so they work offline.
  * The cache is wiped on sign-out (Clear-Site-Data plus a message from the page)
- * and whenever a different person signs in. Account, admin, sign-in and receipt
- * pages are never cached. */
+ * and whenever a different person signs in. Account, admin, sign-in, receipt and
+ * tax export pages, and any download, are never cached. */
 const SHELL = 'ft-shell-v1';
 const PAGES = 'ft-pages-v1';
 const SHELL_FILES = ['/static/style.css', '/static/app.js', '/static/icons/icon-192.png', '/static/icons/icon.svg', '/offline'];
-const NEVER_CACHE = /^\/(login|logout|setup|account|admin|receipts|push|api|done|manifest)/;
+const NEVER_CACHE = /^\/(login|logout|setup|account|admin|receipts|push|api|done|manifest|tax\/|transactions\.csv)/;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
@@ -45,7 +45,9 @@ self.addEventListener('fetch', (e) => {
   }
   // Network first; keep a copy for offline use. A redirect (e.g. to sign-in) is never stored.
   e.respondWith(fetch(req).then((res) => {
-    if (res.ok && !res.redirected && res.type === 'basic') {
+    if (res.ok && !res.redirected && res.type === 'basic'
+        && (res.headers.get('content-type') || '').startsWith('text/html')
+        && !res.headers.has('content-disposition')) {
       const copy = res.clone();
       caches.open(PAGES).then((c) => c.put(req, copy));
     }
