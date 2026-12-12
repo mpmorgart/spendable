@@ -5,6 +5,8 @@
     python -m app.cli unlock <email>         Clear lockout and failed-login counter
     python -m app.cli reset-2fa <email>      Disable two-factor auth for a user
     python -m app.cli send-test <email>      Send a test email through the configured SMTP
+    python -m app.cli migrate                Apply database migrations (also runs at startup)
+    python -m app.cli make-migration <msg>   Developers: generate a migration from model changes
 """
 from __future__ import annotations
 
@@ -69,6 +71,17 @@ def main(argv: list[str]) -> int:
                 user.totp_secret = None
             db.commit()
         print("Done.")
+        return 0
+    if cmd == "migrate":
+        from .migrate import upgrade
+
+        upgrade()
+        print("Database is up to date.")
+        return 0
+    if cmd == "make-migration" and args:
+        from .migrate import make_revision
+
+        make_revision(" ".join(args))
         return 0
     if cmd == "send-test" and args:
         from .emailer import send_email

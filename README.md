@@ -156,6 +156,8 @@ docker compose exec -T db pg_dump -U financetracker financetracker | gzip > back
 git pull && docker compose up -d --build
 ```
 
+Database changes are applied automatically when the app starts (Alembic migrations in `app/migrations`). If both containers start at once, one migrates while the other waits. Back up before updating.
+
 **Admin commands** (run inside the app container):
 
 ```bash
@@ -185,7 +187,7 @@ then run `docker compose pull && docker compose up -d`. If the repository is pri
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q          # 24 tests: crypto, budget math, auth, RBAC, isolation, scheduler
+pytest -q          # crypto, budget math, auth, RBAC, isolation, scheduler, migrations
 ruff check .
 ```
 
@@ -197,6 +199,14 @@ export FT_ENCRYPTION_KEY=$(python -m app.cli genkey) FT_SECURE_COOKIES=false \
 uvicorn app.main:app --reload
 ```
 
+After changing a model, generate a migration and review it before committing:
+
+```bash
+python -m app.cli make-migration "add savings goals"
+```
+
+`tests/test_migrations.py` fails if the models and migrations disagree.
+
 ### Project layout
 
 ```
@@ -205,6 +215,7 @@ app/
   models.py       database tables (Encrypted* column types)
   security.py     passwords, sessions, CSRF, permissions, ledger access
   permissions.py  permission catalogue and built-in roles
+  migrate.py      runs Alembic migrations at startup (app/migrations/versions)
   budget.py       schedules, pay periods, available-to-spend, debt payoff
   emailer.py      SMTP and daily recap rendering
   scheduler.py    daily email loop (separate container)
@@ -217,7 +228,6 @@ tests/            pytest suite
 
 ## Known limitations
 
-- Database schema changes are applied with `create_all` (new tables only). If a future change alters existing tables, add Alembic migrations first.
 - Because all values are encrypted, filtering and sorting happen in the app rather than in SQL. That is fine for personal and household use (thousands of records), but this is not built for millions of rows.
 - No bank import: all data is entered by hand.
 - No 2FA recovery codes. An admin, or the `reset-2fa` command, restores access.

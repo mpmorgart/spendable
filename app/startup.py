@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from . import models  # noqa: F401  (registers tables)
 from .crypto import keyring
-from .db import Base, SessionLocal, engine
+from .db import SessionLocal
 from .models import AppSetting, Role, User
 from .permissions import ALL_PERMISSIONS, BUILTIN_ROLES
 
@@ -21,7 +21,9 @@ SETUP_TOKEN_KEY = "setup_token_hash"
 
 def init_db(issue_setup_token: bool = False) -> None:
     keyring()  # fail fast if the encryption key is missing or invalid
-    Base.metadata.create_all(engine())
+    from .migrate import upgrade
+
+    upgrade()
     with SessionLocal() as db:
         for name, (desc, perms) in BUILTIN_ROLES.items():
             role = db.scalar(select(Role).where(Role.name == name))
