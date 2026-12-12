@@ -68,7 +68,7 @@ def send_email(to: str, subject: str, text: str, html: str | None = None) -> Non
 
 # Email clients don't support CSS variables or SVG, so the chart colors are
 # written out here. They match the light palette in static/style.css.
-ALLOC_COLORS = {"bills": "#ff9500", "debts": "#ff2d55", "spend": "#007aff", "save": "#30b0c7", "rest": "#c7c7cc"}
+ALLOC_COLORS = {"bills": "#d97706", "debts": "#e11d48", "spend": "#0284c7", "save": "#65a30d", "rest": "#cbd5e1"}
 
 
 def _allocation_bar(period: budget.Period) -> list[dict]:

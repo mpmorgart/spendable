@@ -13,21 +13,21 @@ from .models import Category, NetWorthSnapshot, User
 from .trends import month_start
 
 # Category colors for email (no CSS variables in mail clients); matches the app's c1..c7 slots.
-EMAIL_SLOTS = ["#007aff", "#ff9500", "#af52de", "#34c759", "#ff2d55", "#30b0c7", "#ffcc00"]
+EMAIL_SLOTS = ["#0284c7", "#d97706", "#0d9488", "#e11d48", "#65a30d", "#1e40af", "#ea580c"]
 
 
 def _cat_rows(transactions, cats: list[Category], limit: int = 6) -> list[dict]:
     ids = sorted(c.id for c in cats)
-    color = {cid: EMAIL_SLOTS[i] if i < len(EMAIL_SLOTS) else "#8e8e93" for i, cid in enumerate(ids)}
+    color = {cid: EMAIL_SLOTS[i] if i < len(EMAIL_SLOTS) else "#475569" for i, cid in enumerate(ids)}
     names = {c.id: c.name for c in cats}
     by: dict[int | None, Decimal] = {}
     for t in transactions:
         by[t.category_id] = by.get(t.category_id, ZERO) + t.amount
-    rows = sorted(((names.get(k, "Uncategorized"), v, color.get(k, "#8e8e93")) for k, v in by.items() if v > 0),
+    rows = sorted(((names.get(k, "Uncategorized"), v, color.get(k, "#475569")) for k, v in by.items() if v > 0),
                   key=lambda r: -r[1])
     if len(rows) > limit:
         rest = sum((r[1] for r in rows[limit - 1:]), ZERO)
-        rows = rows[:limit - 1] + [("Everything else", rest, "#8e8e93")]
+        rows = rows[:limit - 1] + [("Everything else", rest, "#475569")]
     top = max([r[1] for r in rows] + [Decimal(1)])
     return [{"name": n, "value": money(v), "color": c, "pct": max(round(float(v / top * 100)), 2)} for n, v, c in rows]
 

@@ -28,9 +28,9 @@
     .sep { border-color: #243035 !important; }
     .track { background: #1b2427 !important; }
     .date-tile { background: #1b2427 !important; }
-    .warn { background: #3a2a14 !important; color: #ffffff !important; }
+    .warn { background: #2c210d !important; color: #ffffff !important; }
     .note { background: #112a25 !important; color: #ffffff !important; }
-    .over { color: #ff6961 !important; }
+    .over { color: #fb7185 !important; }
     .gap { border-color: #141b1e !important; }
   }
 </style>
@@ -49,7 +49,7 @@
   </td></tr>
 
   <!-- Hero -->
-  <tr><td style="border-radius:22px;background-color:{{ '#d70015' if money_neg else '#047864' }};background-image:linear-gradient(135deg,{{ '#ff453a 0%,#c4001a 100%' if money_neg else '#047864 0%,#0369a1 100%' }});">
+  <tr><td style="border-radius:22px;background-color:{{ '#be123c' if money_neg else '#047864' }};background-image:linear-gradient(135deg,{{ '#be123c 0%,#c2410c 100%' if money_neg else '#047864 0%,#0369a1 100%' }});">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr><td class="pad" style="padding:24px 26px 8px;color:#ffffff;">
         <p style="margin:0;font-size:15px;font-weight:600;color:#ffffff;opacity:.88;">Available to Spend</p>
@@ -82,8 +82,8 @@
   <!-- Heads up -->
   <tr><td style="padding:12px 0 0;">
     {% for a in alerts %}
-    <div class="{{ 'warn' if a.level == 'warn' else 'note' }}" style="background:{{ '#fff1e0' if a.level == 'warn' else '#ecfdf5' }};color:#0f172a;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;{% if not loop.last %}margin-bottom:8px;{% endif %}">
-      <b style="color:{{ '#c93400' if a.level == 'warn' else '#047864' }};">{{ a.title }}</b><br>{{ a.body }}
+    <div class="{{ 'warn' if a.level == 'warn' else 'note' }}" style="background:{{ '#fffbeb' if a.level == 'warn' else '#ecfdf5' }};color:#0f172a;border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.4;{% if not loop.last %}margin-bottom:8px;{% endif %}">
+      <b style="color:{{ '#b45309' if a.level == 'warn' else '#047864' }};">{{ a.title }}</b><br>{{ a.body }}
     </div>
     {% endfor %}
   </td></tr>
@@ -124,13 +124,13 @@
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 12px;">
           <tr>
             <td class="t1" style="font-size:15px;font-weight:500;color:#0f172a;">{{ e.name }}</td>
-            <td align="right" class="num {{ 'over' if e.over else 't2' }}" style="font-size:13px;color:{{ '#d70015' if e.over else '#475569' }};">
+            <td align="right" class="num {{ 'over' if e.over else 't2' }}" style="font-size:13px;color:{{ '#be123c' if e.over else '#475569' }};">
               {% if e.over %}<b>{{ (-e.remaining) | money }} over</b>{% else %}<b class="t1" style="color:#0f172a;">{{ e.remaining | money }}</b> left of {{ e.allocated | money }}{% endif %}
             </td>
           </tr>
           <tr><td colspan="2" style="padding-top:7px;">
             <table role="presentation" class="track" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e2e8f0;border-radius:4px;"><tr>
-              {% if e.pct > 0 %}<td width="{{ e.pct }}%" style="height:8px;background:{{ '#ff3b30' if e.over else ('#ff9500' if e.pct >= 85 else '#0e7490') }};border-radius:4px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
+              {% if e.pct > 0 %}<td width="{{ e.pct }}%" style="height:8px;background:{{ '#be123c' if e.over else ('#b45309' if e.pct >= 85 else '#0e7490') }};border-radius:4px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
               {% if e.pct < 100 %}<td style="height:8px;font-size:0;line-height:0;">&nbsp;</td>{% endif %}
             </tr></table>
           </td></tr>
@@ -152,7 +152,7 @@
           <tr>
             <td width="54" style="padding:10px 0;{% if not loop.first %}border-top:1px solid #e2e8f0;{% endif %}" class="sep">
               <div class="date-tile" style="width:42px;background:#f2f6f7;border-radius:10px;text-align:center;padding:5px 0;">
-                <div style="font-size:10px;font-weight:700;color:#ff3b30;text-transform:uppercase;">{{ i.date.strftime('%b') }}</div>
+                <div style="font-size:10px;font-weight:700;color:#047864;text-transform:uppercase;">{{ i.date.strftime('%b') }}</div>
                 <div class="t1" style="font-size:18px;font-weight:600;line-height:1.1;color:#0f172a;">{{ i.date.day }}</div>
               </div>
             </td>
