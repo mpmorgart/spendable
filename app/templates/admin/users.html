@@ -1,27 +1,24 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Users{% endblock %}
 {% block content %}
-<div class="period-head">
-  <h1>Users</h1>
-  {% if user.can('users.create') %}<a class="btn primary" href="/admin/users/new">Add user</a>{% endif %}
+<div class="page-head">
+  <div><h1>Users</h1><p class="lede">{{ users | length }} account{{ 's' if users | length != 1 }}</p></div>
+  {% if user.can('users.create') %}<div class="actions"><a class="btn primary" href="/admin/users/new">{{ ui.icon('plus') }}<span>Add User</span></a></div>{% endif %}
 </div>
-<section class="card scroll">
-<table>
-  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>2FA</th><th>Sessions</th><th>Last sign-in (UTC)</th><th></th></tr></thead>
-  <tbody>
+<div class="list">
   {% for u in users %}
-    <tr>
-      <td>{{ u.display_name }}{% if u.id == user.id %} <span class="tag">you</span>{% endif %}</td>
-      <td>{{ u.email }}</td>
-      <td>{{ u.role.name }}</td>
-      <td>{% if not u.is_active %}<span class="tag bad">Disabled</span>{% elif u.locked_until and u.locked_until > now_utc %}<span class="tag warn">Locked</span>{% else %}Active{% endif %}{% if u.must_change_password %} <span class="tag">must change password</span>{% endif %}</td>
-      <td>{{ 'On' if u.totp_enabled else 'Off' }}</td>
-      <td>{{ session_counts.get(u.id, 0) }}</td>
-      <td>{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'Never' }}</td>
-      <td><a href="/admin/users/{{ u.id }}">{{ 'Manage' if u.id in manageable else 'View' }}</a></td>
-    </tr>
+  <a class="row {% if not u.is_active %}muted{% endif %}" href="/admin/users/{{ u.id }}">
+    <span class="avatar">{{ u.display_name[:1] | upper }}</span>
+    <span class="row-main">
+      <span class="row-title">{{ u.display_name }}{% if u.id == user.id %} <span class="pill">You</span>{% endif %}
+        {% if not u.is_active %}<span class="pill bad">Disabled</span>{% elif u.locked_until and u.locked_until > now_utc %}<span class="pill warn">Locked</span>{% endif %}
+        {% if u.must_change_password %}<span class="pill">Must change password</span>{% endif %}</span>
+      <span class="row-sub">{{ u.email }} · {{ u.role.name }} · 2FA {{ 'on' if u.totp_enabled else 'off' }} · {{ session_counts.get(u.id, 0) }} session{{ 's' if session_counts.get(u.id, 0) != 1 }}</span>
+    </span>
+    <span class="row-meta">{{ u.last_login_at.strftime('%b %-d') if u.last_login_at else 'Never signed in' }}</span>
+    {{ ui.icon('chevron', 'chev') }}
+  </a>
   {% endfor %}
-  </tbody>
-</table>
-</section>
+</div>
 {% endblock %}

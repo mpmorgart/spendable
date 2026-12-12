@@ -1,31 +1,27 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Roles{% endblock %}
 {% block content %}
-<div class="period-head">
-  <h1>Roles</h1>
-  <a class="btn primary" href="/admin/roles/new">Add role</a>
+<div class="page-head">
+  <div><h1>Roles</h1><p class="lede">What each kind of user is allowed to do.</p></div>
+  <div class="actions"><a class="btn primary" href="/admin/roles/new">{{ ui.icon('plus') }}<span>Add Role</span></a></div>
 </div>
-<section class="card scroll">
-<table>
-  <thead><tr><th>Role</th><th>Description</th><th>Permissions</th><th>Users</th><th></th></tr></thead>
-  <tbody>
+<div class="list">
   {% for r in roles %}
-    <tr>
-      <td>{{ r.name }}{% if r.is_system %} <span class="tag">built-in</span>{% endif %}</td>
-      <td>{{ r.description or '' }}</td>
-      <td class="perms">{% for p in r.permission_set | sort %}<span class="tag">{{ p }}</span> {% endfor %}</td>
-      <td>{{ counts.get(r.id, 0) }}</td>
-      <td>
-        {% if r.name != 'Administrator' %}<a href="/admin/roles/{{ r.id }}">Edit</a>{% endif %}
-        {% if not r.is_system %}
-        <form method="post" action="/admin/roles/{{ r.id }}/delete" class="inline">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="linkbtn danger-text">Delete</button>
-        </form>{% endif %}
-      </td>
-    </tr>
+  {% set editable = r.name != 'Administrator' %}
+  <div class="row {% if not editable %}static{% endif %}">
+    <span class="row-icon">{{ ui.icon('roles') }}</span>
+    <span class="row-main">
+      <span class="row-title">{% if editable %}<a href="/admin/roles/{{ r.id }}" class="stretch">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.is_system %} <span class="pill">Built-in</span>{% endif %}</span>
+      <span class="row-sub">{{ r.description or '' }}</span>
+      <span class="perm-tags">{% for p in r.permission_set | sort %}<span class="pill">{{ p }}</span>{% endfor %}</span>
+    </span>
+    <span class="row-meta">{{ counts.get(r.id, 0) }} user{{ 's' if counts.get(r.id, 0) != 1 }}</span>
+    {% if not r.is_system %}
+    <form method="post" action="/admin/roles/{{ r.id }}/delete" class="above"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn small danger-tint">Delete</button></form>
+    {% endif %}
+    {% if editable %}{{ ui.icon('chevron','chev') }}{% endif %}
+  </div>
   {% endfor %}
-  </tbody>
-</table>
-</section>
+</div>
 {% endblock %}

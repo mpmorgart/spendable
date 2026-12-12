@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}More{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>More</h1></div></div>
+{% if user.can('finance.read') %}
+<div class="list">
+  {% for href, icon, label in [('/paychecks','income','Paychecks'),('/debts','debt','Debts'),('/categories','budget','Budget categories')] %}
+  <a class="row" href="{{ href }}"><span class="row-icon">{{ ui.icon(icon) }}</span><span class="row-main"><span class="row-title">{{ label }}</span></span>{{ ui.icon('chevron','chev') }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+{% set admin = [] %}
+{% if user.can('users.read') %}{% set _ = admin.append(('/admin/users','users','Users')) %}{% endif %}
+{% if user.can('roles.manage') %}{% set _ = admin.append(('/admin/roles','roles','Roles')) %}{% endif %}
+{% if user.can('audit.read') %}{% set _ = admin.append(('/admin/audit','audit','Audit Log')) %}{% endif %}
+{% if user.can('system.manage') %}{% set _ = admin.append(('/admin/system','system','System')) %}{% endif %}
+{% if admin %}
+<h2 class="section-title">Administration</h2>
+<div class="list">
+  {% for href, icon, label in admin %}
+  <a class="row" href="{{ href }}"><span class="row-icon">{{ ui.icon(icon) }}</span><span class="row-main"><span class="row-title">{{ label }}</span></span>{{ ui.icon('chevron','chev') }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+<h2 class="section-title">You</h2>
+<div class="list">
+  <a class="row" href="/account"><span class="avatar">{{ user.display_name[:1] | upper }}</span><span class="row-main"><span class="row-title">{{ user.display_name }}</span><span class="row-sub">Account, security and email</span></span>{{ ui.icon('chevron','chev') }}</a>
+</div>
+<form method="post" action="/logout" class="mt">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="btn wide danger-tint">Sign Out</button>
+</form>
+{% endblock %}

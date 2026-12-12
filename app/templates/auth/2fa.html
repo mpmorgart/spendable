@@ -1,14 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Two-factor authentication{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Two-Factor Authentication{% endblock %}
 {% block mainclass %}auth{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Enter your code</h1>
-  <p class="muted">Open your authenticator app and enter the 6-digit code.</p>
-  <form method="post" action="/login/2fa">
+<div class="auth-card">
+  <div class="app-icon">{{ ui.icon('lock') }}</div>
+  <h1>Verification code</h1>
+  <p class="muted">Enter the 6-digit code from your authenticator app.</p>
+  <form method="post" action="/login/2fa" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Code <input type="text" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" required autofocus></label>
-    <button type="submit" class="btn primary">Verify</button>
+    <div class="group"><label class="cell stacked"><span class="sr-only">Code</span>
+      <input type="text" name="code" class="otp" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" required autofocus placeholder="000000"></label></div>
+    <button type="submit" class="btn primary wide">Verify</button>
   </form>
 </div>
 {% endblock %}

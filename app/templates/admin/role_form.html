@@ -1,22 +1,25 @@
 {% extends "base.html" %}
-{% block title %}{{ role.name if role else 'Add role' }}{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ role.name if role else 'Add Role' }}{% endblock %}
 {% block content %}
-<p><a href="/admin/roles">← Roles</a></p>
-<div class="card narrow">
-  <h1>{{ 'Edit role' if role else 'Add role' }}</h1>
-  <form method="post" action="/admin/roles/{{ role.id if role else 'new' }}">
+<a class="back" href="/admin/roles">{{ ui.icon('back') }}Roles</a>
+<div class="narrow">
+  <div class="page-head"><div><h1>{{ 'Edit role' if role else 'New role' }}</h1>
+    <p class="lede">Users with this role are signed out when it changes, so new permissions apply right away.</p></div></div>
+  <form method="post" action="/admin/roles/{{ role.id if role else 'new' }}" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Name <input type="text" name="name" value="{{ role.name if role else '' }}" required maxlength="64" {% if role and role.is_system %}readonly{% endif %}></label>
-    <label>Description <input type="text" name="description" value="{{ role.description or '' if role else '' }}" maxlength="300"></label>
-    <fieldset>
-      <legend>Permissions</legend>
+    <div class="group">
+      <label class="cell"><span class="cell-label">Name</span><input type="text" name="name" value="{{ role.name if role else '' }}" required maxlength="64" {% if role and role.is_system %}readonly{% endif %}></label>
+      <label class="cell"><span class="cell-label">Description</span><input type="text" name="description" value="{{ (role.description or '') if role else '' }}" maxlength="300" placeholder="Optional"></label>
+    </div>
+    <h2 class="section-title">Permissions</h2>
+    <div class="group">
       {% for p, desc in ALL_PERMISSIONS.items() %}
-      <label class="check"><input type="checkbox" name="permissions" value="{{ p }}" {% if role and p in role.permission_set %}checked{% endif %} {% if not user.can(p) %}disabled{% endif %}>
-        <span><code>{{ p }}</code> · {{ desc }}</span></label>
+      <label class="cell switch-cell {% if not user.can(p) %}muted{% endif %}"><span><span class="perm-desc">{{ desc }}</span><code class="perm-code">{{ p }}</code></span>
+        <input type="checkbox" class="switch" role="switch" name="permissions" value="{{ p }}" {% if role and p in role.permission_set %}checked{% endif %} {% if not user.can(p) %}disabled{% endif %}></label>
       {% endfor %}
-    </fieldset>
-    <p class="hint">Users with this role are signed out when it changes, so new permissions apply right away.</p>
-    <button class="btn primary">Save role</button>
+    </div>
+    <button class="btn primary wide">Save Role</button>
   </form>
 </div>
 {% endblock %}

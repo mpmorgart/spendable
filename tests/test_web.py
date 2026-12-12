@@ -231,4 +231,4 @@ def test_daily_email_scheduler(app_env, monkeypatch):
     assert scheduler.run_once(later) == 0  # only once per day
     to, subject, text, html = sent[0]
     assert to == "mail@example.com" and "available to spend" in subject
-    assert "AVAILABLE TO SPEND" in text and "<html>" in html
+    assert "AVAILABLE TO SPEND" in text and "<html" in html

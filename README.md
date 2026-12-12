@@ -7,6 +7,11 @@ still spend.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+<p>
+  <img src="docs/screenshots/plan-dark.png" alt="Paycheck plan in dark mode" width="62%">
+  <img src="docs/screenshots/phone.png" alt="Dashboard on a phone" width="22%">
+</p>
+
 ## Features
 
 **Budgeting**
@@ -17,6 +22,13 @@ still spend.
 - **Expenses**: log spending against categories. Negative amounts are refunds.
 - **Available to spend** = this period's income − bills − debt payments − savings − what you've already spent, plus a per-day allowance.
 - **Paycheck plan**: the next 3 to 26 pay periods, with shortfalls highlighted before they happen.
+
+**Interface**
+- Clean macOS/iOS style: sidebar on desktop, tab bar on phones, add and edit forms open as sheets, automatic light and dark mode.
+- Interactive donut charts for where each paycheck goes, spending by category, bills, debts and the budget; activity rings per envelope; stacked bars across upcoming pay periods. Hover or tap a slice for its amount.
+- **Live updates**: when anyone with access changes a ledger (another browser, a partner on a shared ledger), open pages update in place within about two seconds, without reloading.
+- **Made for iPhone**: in Safari, tap Share → **Add to Home Screen**. It opens full screen with its own icon, like a native app: bottom tab bar, large titles, sheets you can swipe down to close, and it catches up on changes as soon as you switch back to it. It works on Android and desktop browsers too.
+- Works without JavaScript as well: every page and form is plain HTML first.
 
 **Daily email**
 - Each user opts in and picks the hour and time zone.
@@ -100,6 +112,18 @@ finance.example.com {
 }
 ```
 
+Live updates use Server-Sent Events on `/api/events`. Caddy and Traefik pass them through as-is. With nginx, turn off buffering for that path (the app also sends `X-Accel-Buffering: no`):
+
+```
+location /api/events {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+Each open tab holds one connection, so keep `FT_WORKERS` at 2 or more.
+
 Behind a proxy, set `FT_TRUST_PROXY_HEADERS=true` and `FT_UVICORN_EXTRA=--proxy-headers --forwarded-allow-ips=*` in `.env`, so rate limiting and audit logs see real client IPs. If your proxy runs in Docker on another network, change `FT_BIND` and restrict `--forwarded-allow-ips` to the proxy's address.
 
 ### Email
@@ -116,7 +140,7 @@ Set these in `.env`, then use **System → Send a test email** (or **Account →
 
 The `scheduler` container checks every 5 minutes and sends each opted-in user's recap once their chosen hour arrives in their time zone. A day is marked as sent only after a successful send, so restarts and SMTP outages never skip or duplicate a day.
 
-![Daily email](docs/screenshots/email.png)
+<img src="docs/screenshots/email.png" alt="Daily recap email on a phone" width="320">
 
 ## Operations
 
@@ -184,8 +208,10 @@ app/
   budget.py       schedules, pay periods, available-to-spend, debt payoff
   emailer.py      SMTP and daily recap rendering
   scheduler.py    daily email loop (separate container)
-  routers/        auth, account, finance, admin pages
-  templates/      HTML (server-rendered, no JavaScript)
+  charts.py       donut, ring and bar chart data (rendered as SVG on the server)
+  routers/        auth, account, finance, admin pages; live.py streams change events
+  templates/      server-rendered HTML; _ui.html holds the shared components
+  static/         style.css (light/dark theme) and app.js (live updates, sheets, chart interaction)
 tests/            pytest suite
 ```
 

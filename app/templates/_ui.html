@@ -1,0 +1,90 @@
+{# Shared UI macros: icons, charts, list rows. #}
+{% set ICONS = {
+  'summary': '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+  'plan': '<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M7.5 17h6"/>',
+  'card': '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 9.5h19M6.5 15h4"/>',
+  'income': '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5"/>',
+  'bill': '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M8.5 13h7M8.5 16.5h4.5"/>',
+  'debt': '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
+  'budget': '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+  'users': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2A6.5 6.5 0 0 1 21.5 20"/>',
+  'roles': '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  'audit': '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/>',
+  'system': '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  'account': '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.4a6.5 6.5 0 0 1 11 0"/>',
+  'more': '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
+  'plus': '<path d="M12 5v14M5 12h14"/>',
+  'chevron': '<path d="M9.5 6l6 6-6 6"/>',
+  'back': '<path d="M14.5 6l-6 6 6 6"/>',
+  'logout': '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4"/>',
+  'lock': '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  'mail': '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 7.5 12 13l8.5-5.5"/>',
+  'share': '<circle cx="8" cy="9" r="3"/><path d="M3 19a5 5 0 0 1 10 0"/><path d="M16 8v6M13 11h6"/>',
+  'close': '<path d="M6 6l12 12M18 6 6 18"/>',
+  'wallet': '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="8" width="17" height="12" rx="3"/><circle cx="16" cy="14" r="1.2"/>',
+} %}
+
+{% macro icon(name, cls='') -%}
+<svg class="ic {{ cls }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{ ICONS[name] | safe }}</svg>
+{%- endmacro %}
+
+{% macro donut(chart, id, empty='Nothing to show yet.') -%}
+<div class="donut" id="{{ id }}" data-donut>
+  {% if chart['items'] %}
+  <div class="donut-fig">
+    <svg viewBox="0 0 100 100" class="donut-svg" role="img" aria-label="{{ chart.center }} breakdown">
+      <circle class="donut-track" cx="50" cy="50" r="40" pathLength="100"/>
+      {% for it in chart['items'] %}
+      <circle class="seg c-{{ it.color }}" data-i="{{ loop.index0 }}" cx="50" cy="50" r="40" pathLength="100"
+              stroke-dasharray="{{ it.len }} {{ 100 - it.len }}" stroke-dashoffset="{{ -it.start }}"
+              transform="rotate(-90 50 50)"><title>{{ it.label }}: {{ it.value | money }} ({{ it.pct }}%)</title></circle>
+      {% endfor %}
+    </svg>
+    <div class="donut-center" aria-hidden="true">
+      {% set tv = chart.total | money %}<span class="dc-val{{ ' long' if tv|length > 9 }}" data-money="{{ chart.total }}">{{ tv }}</span>
+      <span class="dc-lbl">{{ chart.center }}</span>
+    </div>
+  </div>
+  <ul class="legend">
+    {% for it in chart['items'] %}
+    <li data-i="{{ loop.index0 }}" tabindex="0"><span class="sw c-{{ it.color }}"></span><span class="lg-name">{{ it.label }}</span><span class="lg-val">{{ it.value | money }}</span><span class="lg-pct">{{ it.pct }}%</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">{{ empty }}</p>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro rings(chart, id) -%}
+<div class="rings" id="{{ id }}">
+  {% for r in chart['items'] %}
+  <div class="ring {% if r.pct > 100 %}over{% endif %}" title="{{ r.label }}: {{ r.spent | money }} of {{ r.allocated | money }}">
+    <svg viewBox="0 0 60 60" aria-hidden="true">
+      <circle class="ring-track c-{{ r.color }}" cx="30" cy="30" r="24" pathLength="100"/>
+      <circle class="ring-val c-{{ r.color }}" cx="30" cy="30" r="24" pathLength="100" transform="rotate(-90 30 30)"
+              stroke-dasharray="{{ [r.pct, 100] | min }} 100"/>
+      {% if r.pct > 100 %}
+      <circle class="ring-over c-{{ r.color }}" cx="30" cy="30" r="24" pathLength="100" transform="rotate(-90 30 30)"
+              stroke-dasharray="{{ [r.pct - 100, 100] | min }} 100"/>
+      {% endif %}
+    </svg>
+    <span class="ring-pct">{{ r.pct | round | int }}%</span>
+    <span class="ring-name">{{ r.label }}</span>
+    <span class="ring-sub {% if r.left < 0 %}neg{% endif %}">{% if r.left < 0 %}{{ (-r.left) | money }} over{% else %}{{ r.left | money }} left{% endif %}</span>
+  </div>
+  {% else %}
+  <p class="empty">Add spending categories to see budget rings.</p>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro row(href, r, sheet=True) -%}
+<a class="row {% if r.muted %}muted{% endif %}" href="{{ href }}" {% if sheet %}data-sheet{% endif %}>
+  {% if r.dot %}<span class="sw c-{{ r.dot }}"></span>{% endif %}
+  <span class="row-main"><span class="row-title">{{ r.title }}{% if r.badge %} <span class="pill">{{ r.badge }}</span>{% endif %}{% if r.muted %} <span class="pill">Paused</span>{% endif %}</span>
+    <span class="row-sub">{{ r.subtitle }}</span></span>
+  {% if r.amount is not none %}<span class="row-amt {% if r.refund %}pos{% endif %}">{{ r.amount | money }}</span>{% endif %}
+  {{ icon('chevron', 'chev') }}
+</a>
+{%- endmacro %}

@@ -1,47 +1,57 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit' if obj else 'Add' }} {{ spec.singular | lower }}{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ 'Edit' if obj else 'New' }} {{ spec.singular }}{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>{{ 'Edit' if obj else 'Add' }} {{ spec.singular | lower }}</h1>
-  <form method="post" action="/{{ spec.key }}/{{ (obj.id ~ '/edit') if obj else 'new' }}">
+<div class="sheet-content">
+  <form method="post" action="/{{ spec.key }}/{{ (obj.id ~ '/edit') if obj else 'new' }}" class="form" id="item-form">
+    <div class="sheet-bar">
+      <a class="sheet-cancel" href="/{{ spec.key }}" data-close>Cancel</a>
+      <h1 class="sheet-title">{{ 'Edit' if obj else 'New' }} {{ spec.singular }}</h1>
+      <button type="submit" class="sheet-done">{{ 'Save' if obj else 'Add' }}</button>
+    </div>
+    {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="group">
     {% for f in spec.fields %}
       {% set v = values.get(f.name) %}
       {% if f.kind == 'bool' %}
-        <label class="check"><input type="checkbox" name="{{ f.name }}" {% if v in (True, 'on') %}checked{% endif %}> {{ f.label }}</label>
+        <label class="cell switch-cell"><span>{{ f.label }}</span>
+          <input type="checkbox" class="switch" name="{{ f.name }}" role="switch" {% if v in (True, 'on') %}checked{% endif %}></label>
+      {% elif f.kind == 'select' and f.options | length <= 3 %}
+        <div class="cell"><span class="cell-label">{{ f.label }}</span>
+          <div class="segmented" role="radiogroup" aria-label="{{ f.label }}">
+            {% for k, label in f.options.items() %}
+            <label><input type="radio" name="{{ f.name }}" value="{{ k }}" {% if k == v or (not v and loop.first) %}checked{% endif %}><span>{{ label }}</span></label>
+            {% endfor %}
+          </div></div>
       {% elif f.kind == 'select' %}
-        <label>{{ f.label }}
-          <select name="{{ f.name }}">{% for k, label in f.options.items() %}<option value="{{ k }}" {% if k == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-        </label>
+        <label class="cell"><span class="cell-label">{{ f.label }}</span>
+          <select name="{{ f.name }}">{% for k, label in f.options.items() %}<option value="{{ k }}" {% if k == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       {% elif f.kind == 'category' %}
-        <label>{{ f.label }}
+        <label class="cell"><span class="cell-label">{{ f.label }}</span>
           <select name="{{ f.name }}"><option value="">Uncategorized</option>
             {% for c in categories %}<option value="{{ c.id }}" {% if c.id|string == v|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-          </select>
-        </label>
+          </select></label>
       {% elif f.kind == 'textarea' %}
-        <label>{{ f.label }} <textarea name="{{ f.name }}" maxlength="1000" rows="3">{{ v or '' }}</textarea></label>
+        <label class="cell stacked"><span class="cell-label">{{ f.label }}</span><textarea name="{{ f.name }}" maxlength="1000" rows="3" placeholder="Optional">{{ v or '' }}</textarea></label>
       {% elif f.kind == 'date' %}
-        <label>{{ f.label }} <input type="date" name="{{ f.name }}" value="{{ v.isoformat() if v and v.isoformat is defined else (v or '') }}" {% if f.required %}required{% endif %}></label>
+        <label class="cell"><span class="cell-label">{{ f.label }}</span><input type="date" name="{{ f.name }}" value="{{ v.isoformat() if v and v.isoformat is defined else (v or '') }}" {% if f.required %}required{% endif %}></label>
       {% elif f.kind in ('money', 'signed_money', 'decimal') %}
-        <label>{{ f.label }} <input type="text" inputmode="decimal" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {% if f.required %}required{% endif %}></label>
+        <label class="cell"><span class="cell-label">{{ f.label }}</span><input type="text" inputmode="decimal" name="{{ f.name }}" value="{{ v if v is not none else '' }}" placeholder="{{ f.placeholder }}" {% if f.required %}required{% endif %} autocomplete="off"></label>
       {% elif f.kind == 'int' %}
-        <label>{{ f.label }} <input type="number" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %} {% if f.required %}required{% endif %}></label>
+        <label class="cell"><span class="cell-label">{{ f.label }}</span><input type="number" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %} placeholder="Optional" {% if f.required %}required{% endif %}></label>
       {% else %}
-        <label>{{ f.label }} <input type="text" name="{{ f.name }}" value="{{ v or '' }}" maxlength="120" {% if f.required %}required{% endif %}></label>
+        <label class="cell"><span class="cell-label">{{ f.label }}</span><input type="text" name="{{ f.name }}" value="{{ v or '' }}" maxlength="120" placeholder="{{ f.placeholder }}" {% if f.required %}required{% endif %} autocomplete="off"></label>
       {% endif %}
-      {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}
+      {% if f.help %}<p class="cell-help">{{ f.help }}</p>{% endif %}
     {% endfor %}
-    <div class="row">
-      <button type="submit" class="btn primary">Save</button>
-      <a href="/{{ spec.key }}">Cancel</a>
     </div>
+    <button type="submit" class="btn primary wide no-sheet">{{ 'Save' if obj else 'Add' }} {{ spec.singular | lower }}</button>
   </form>
   {% if obj %}
-  <form method="post" action="/{{ spec.key }}/{{ obj.id }}/delete" class="mt danger-zone">
+  <form method="post" action="/{{ spec.key }}/{{ obj.id }}/delete" class="delete-form" data-confirm="Delete this {{ spec.singular | lower }}? This can't be undone.">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="check"><input type="checkbox" required> I want to delete this {{ spec.singular | lower }}</label>
-    <button type="submit" class="btn danger">Delete</button>
+    <button type="submit" class="btn wide danger-tint">Delete {{ spec.singular }}</button>
   </form>
   {% endif %}
 </div>

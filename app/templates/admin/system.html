@@ -1,37 +1,36 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}System{% endblock %}
 {% block content %}
-<h1>System</h1>
+<div class="page-head"><div><h1>System</h1><p class="lede">Settings come from <code>FT_*</code> environment variables, so secrets never sit in the database.</p></div></div>
 <div class="grid2">
-<section class="card">
-  <h2>Email (SMTP)</h2>
+<div>
+  <h2 class="section-title">Email (SMTP)</h2>
   {% if smtp_ok %}
-  <table>
-    <tr><td>Server</td><td>{{ s.smtp_host }}:{{ s.smtp_port }}</td></tr>
-    <tr><td>Security</td><td>{{ s.smtp_security }}</td></tr>
-    <tr><td>Sign-in user</td><td>{{ s.smtp_username or '(none)' }}</td></tr>
-    <tr><td>From</td><td>{{ s.smtp_from }}</td></tr>
-  </table>
-  <form method="post" action="/admin/system/test-email" class="mt">
+  <div class="list">
+    <div class="row static"><span class="row-main"><span class="row-title">Server</span></span><span class="row-meta">{{ s.smtp_host }}:{{ s.smtp_port }}</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">Security</span></span><span class="row-meta">{{ s.smtp_security | upper }}</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">Sign-in user</span></span><span class="row-meta">{{ s.smtp_username or 'None' }}</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">From</span></span><span class="row-meta">{{ s.smtp_from }}</span></div>
+  </div>
+  <form method="post" action="/admin/system/test-email" class="mt-s">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="btn">Send a test email to me</button>
+    <button class="btn">{{ ui.icon('mail') }}<span>Send a test email to me</span></button>
   </form>
   {% else %}
-  <p class="warn-text">SMTP is not configured. Set the <code>FT_SMTP_*</code> variables in your <code>.env</code> file and restart.</p>
+  <div class="flash warn">SMTP isn't configured. Set the <code>FT_SMTP_*</code> variables in <code>.env</code> and restart.</div>
   {% endif %}
-  <p class="hint">SMTP settings come from environment variables so the password never sits in the database.</p>
-</section>
-<section class="card">
-  <h2>Security settings</h2>
-  <table>
-    <tr><td>Secure cookies (HTTPS only)</td><td>{{ 'On' if s.secure_cookies else 'Off' }}</td></tr>
-    <tr><td>Session idle timeout</td><td>{{ s.session_idle_minutes }} minutes</td></tr>
-    <tr><td>Session maximum length</td><td>{{ s.session_absolute_hours }} hours</td></tr>
-    <tr><td>Lockout</td><td>{{ s.max_failed_logins }} failed attempts → {{ s.lockout_minutes }} minutes</td></tr>
-    <tr><td>Minimum password length</td><td>{{ s.password_min_length }}</td></tr>
-    <tr><td>2FA required for everyone</td><td>{{ 'Yes' if s.require_2fa_for_all else 'No' }}</td></tr>
-  </table>
-  <p class="hint">Change these with <code>FT_*</code> environment variables.</p>
-</section>
+</div>
+<div>
+  <h2 class="section-title">Security policy</h2>
+  <div class="list">
+    <div class="row static"><span class="row-main"><span class="row-title">HTTPS-only cookies</span></span><span class="row-meta">{{ 'On' if s.secure_cookies else 'Off' }}</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">Idle timeout</span></span><span class="row-meta">{{ s.session_idle_minutes }} min</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">Maximum session</span></span><span class="row-meta">{{ s.session_absolute_hours }} h</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">Lockout</span></span><span class="row-meta">{{ s.max_failed_logins }} tries → {{ s.lockout_minutes }} min</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">Minimum password length</span></span><span class="row-meta">{{ s.password_min_length }}</span></div>
+    <div class="row static"><span class="row-main"><span class="row-title">2FA required for everyone</span></span><span class="row-meta">{{ 'Yes' if s.require_2fa_for_all else 'No' }}</span></div>
+  </div>
+</div>
 </div>
 {% endblock %}

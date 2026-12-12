@@ -16,8 +16,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from .crypto import EncryptedBool, EncryptedDate, EncryptedDecimal, EncryptedInt, EncryptedString
 from .db import Base
@@ -181,6 +182,35 @@ class AuditLog(Base):
     target_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     ip: Mapped[str | None] = mapped_column(EncryptedString("audit_log.ip"))
     detail: Mapped[str | None] = mapped_column(EncryptedString("audit_log.detail"))
+
+
+class LedgerVersion(Base):
+    """Change counter per ledger; bumped on every write so open pages can update live."""
+
+    __tablename__ = "ledger_versions"
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction)
+
+
+@event.listens_for(Session, "before_flush")
+def _bump_ledger_versions(session, flush_context, instances):
+    owners = {
+        obj.owner_id
+        for obj in (*session.new, *session.dirty, *session.deleted)
+        if isinstance(obj, LEDGER_MODELS) and obj.owner_id is not None
+    }
+    if not owners:
+        return
+    with session.no_autoflush:
+        for owner_id in owners:
+            row = session.get(LedgerVersion, owner_id)
+            if row is None:
+                session.add(LedgerVersion(owner_id=owner_id, version=1))
+            else:
+                row.version = (row.version or 0) + 1
 
 
 class AppSetting(Base):

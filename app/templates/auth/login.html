@@ -1,14 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Sign in{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Sign In{% endblock %}
 {% block mainclass %}auth{% endblock %}
 {% block content %}
-<div class="card narrow">
+<div class="auth-card">
+  <div class="app-icon">{{ ui.icon('wallet') }}</div>
   <h1>{{ app_name() }}</h1>
-  <form method="post" action="/login" autocomplete="on">
+  <p class="muted">Sign in to continue</p>
+  <form method="post" action="/login" autocomplete="on" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Email <input type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="username" maxlength="254"></label>
-    <label>Password <input type="password" name="password" required autocomplete="current-password" maxlength="256"></label>
-    <button type="submit" class="btn primary">Sign in</button>
+    <div class="group">
+      <label class="cell stacked"><span class="sr-only">Email</span><input type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="username" maxlength="254" placeholder="Email"></label>
+      <label class="cell stacked"><span class="sr-only">Password</span><input type="password" name="password" required autocomplete="current-password" maxlength="256" placeholder="Password"></label>
+    </div>
+    <button type="submit" class="btn primary wide">Sign In</button>
   </form>
 </div>
 {% endblock %}

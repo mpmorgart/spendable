@@ -1,82 +1,87 @@
 {% extends "base.html" %}
-{% block title %}{{ target.display_name if target else 'Add user' }}{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ target.display_name if target else 'Add User' }}{% endblock %}
 {% block content %}
-<p><a href="/admin/users">← Users</a></p>
+<a class="back" href="/admin/users">{{ ui.icon('back') }}Users</a>
 {% if not target %}
-<div class="card narrow">
-  <h1>Add user</h1>
-  <p class="muted">The user gets a temporary password and must change it at first sign-in.</p>
-  <form method="post" action="/admin/users/new">
+<div class="narrow">
+  <div class="page-head"><div><h1>Add user</h1><p class="lede">They get a temporary password and must change it at first sign-in.</p></div></div>
+  <form method="post" action="/admin/users/new" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Name <input type="text" name="display_name" required maxlength="100"></label>
-    <label>Email <input type="email" name="email" required maxlength="254"></label>
-    {% if can_assign %}
-    <label>Role
-      <select name="role_id">{% for r in roles %}<option value="{{ r.id }}" {% if r.name == default_role %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select>
-    </label>
-    {% else %}<p class="muted">New users get the {{ default_role }} role.</p>{% endif %}
-    <button class="btn primary">Create user</button>
+    <div class="group">
+      <label class="cell"><span class="cell-label">Name</span><input type="text" name="display_name" required maxlength="100"></label>
+      <label class="cell"><span class="cell-label">Email</span><input type="email" name="email" required maxlength="254"></label>
+      {% if can_assign %}
+      <label class="cell"><span class="cell-label">Role</span>
+        <select name="role_id">{% for r in roles %}<option value="{{ r.id }}" {% if r.name == default_role %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></label>
+      {% endif %}
+    </div>
+    {% if not can_assign %}<p class="cell-help">New users get the {{ default_role }} role.</p>{% endif %}
+    <button class="btn primary wide">Create User</button>
   </form>
 </div>
 {% else %}
-<h1>{{ target.display_name }}</h1>
+<div class="profile-head">
+  <span class="avatar xl">{{ target.display_name[:1] | upper }}</span>
+  <div><h1>{{ target.display_name }}</h1>
+    <p class="muted">{{ target.role.name }} · {{ 'Active' if target.is_active else 'Disabled' }} · 2FA {{ 'on' if target.totp_enabled else 'off' }} · joined {{ target.created_at.strftime('%b %-d, %Y') }}{% if target.locked_until %} · locked until {{ target.locked_until.strftime('%H:%M') }} UTC{% endif %}</p></div>
+</div>
 <div class="grid2">
-<section class="card">
-  <h2>Details</h2>
+<div>
+  <h2 class="section-title">Details</h2>
   {% if manageable and user.can('users.update') %}
-  <form method="post" action="/admin/users/{{ target.id }}">
+  <form method="post" action="/admin/users/{{ target.id }}" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Name <input type="text" name="display_name" value="{{ target.display_name }}" required maxlength="100"></label>
-    <label>Email <input type="email" name="email" value="{{ target.email }}" required maxlength="254"></label>
-    {% if can_assign %}
-    <label>Role
-      <select name="role_id">{% for r in roles %}<option value="{{ r.id }}" {% if r.id == target.role_id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select>
-    </label>
-    {% else %}<p>Role: {{ target.role.name }}</p>{% endif %}
+    <div class="group">
+      <label class="cell"><span class="cell-label">Name</span><input type="text" name="display_name" value="{{ target.display_name }}" required maxlength="100"></label>
+      <label class="cell"><span class="cell-label">Email</span><input type="email" name="email" value="{{ target.email }}" required maxlength="254"></label>
+      {% if can_assign %}
+      <label class="cell"><span class="cell-label">Role</span>
+        <select name="role_id">{% for r in roles %}<option value="{{ r.id }}" {% if r.id == target.role_id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></label>
+      {% endif %}
+    </div>
     <button class="btn primary">Save</button>
   </form>
   {% else %}
-  <p>Email: {{ target.email }}</p>
-  <p>Role: {{ target.role.name }}</p>
-  {% if target.id == user.id %}<p class="muted">Use the <a href="/account">Account page</a> to change your own account.</p>
-  {% elif not manageable %}<p class="muted">This user has permissions you don't have, so you can't manage them.</p>{% endif %}
+  <div class="list"><div class="row static"><span class="row-main"><span class="row-title">{{ target.email }}</span><span class="row-sub">{{ target.role.name }}</span></span></div></div>
+  {% if target.id == user.id %}<p class="cell-help">Use your <a href="/account">Account</a> page to change your own account.</p>
+  {% elif not manageable %}<p class="cell-help">This user has permissions you don't have, so you can't manage them.</p>{% endif %}
   {% endif %}
-  <p class="muted">Created {{ target.created_at.strftime('%Y-%m-%d') }} · 2FA {{ 'on' if target.totp_enabled else 'off' }} · {{ 'Active' if target.is_active else 'Disabled' }}{% if target.locked_until %} · locked until {{ target.locked_until.strftime('%H:%M') }} UTC{% endif %}</p>
-</section>
+</div>
 
 {% if manageable %}
-<section class="card">
-  <h2>Access</h2>
-  <div class="stack">
+<div>
+  <h2 class="section-title">Access</h2>
+  <div class="list actions-list">
   {% if user.can('users.disable') %}
-    <form method="post" action="/admin/users/{{ target.id }}/toggle"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn {{ 'danger' if target.is_active else 'primary' }}">{{ 'Disable account' if target.is_active else 'Enable account' }}</button></form>
+    <form method="post" action="/admin/users/{{ target.id }}/toggle" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="row-btn {{ 'danger' if target.is_active }}">{{ 'Disable account' if target.is_active else 'Enable account' }}</button></form>
     {% if target.locked_until %}
-    <form method="post" action="/admin/users/{{ target.id }}/unlock"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn">Clear lockout</button></form>
+    <form method="post" action="/admin/users/{{ target.id }}/unlock" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="row-btn">Clear lockout</button></form>
     {% endif %}
-    <form method="post" action="/admin/users/{{ target.id }}/sessions/revoke"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn">Sign out all sessions ({{ sessions | length }})</button></form>
+    <form method="post" action="/admin/users/{{ target.id }}/sessions/revoke" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="row-btn">Sign out all sessions ({{ sessions | length }})</button></form>
   {% endif %}
   {% if user.can('users.reset_credentials') %}
-    <form method="post" action="/admin/users/{{ target.id }}/reset-password"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn">Reset password</button></form>
+    <form method="post" action="/admin/users/{{ target.id }}/reset-password" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="row-btn">Reset password</button></form>
     {% if target.totp_enabled %}
-    <form method="post" action="/admin/users/{{ target.id }}/reset-2fa"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn">Reset two-factor authentication</button></form>
+    <form method="post" action="/admin/users/{{ target.id }}/reset-2fa" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="row-btn">Reset two-factor authentication</button></form>
     {% endif %}
   {% endif %}
   </div>
   {% if user.can('users.delete') %}
-  <form method="post" action="/admin/users/{{ target.id }}/delete" class="danger-zone mt">
+  <h2 class="section-title">Delete user</h2>
+  <form method="post" action="/admin/users/{{ target.id }}/delete" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <h3>Delete user</h3>
-    <p class="muted">Permanently deletes this user and all of their financial data.</p>
-    <label>Type <code>{{ target.email }}</code> to confirm <input type="text" name="confirm" required autocomplete="off"></label>
-    <button class="btn danger">Delete user</button>
+    <div class="group"><label class="cell stacked"><span class="cell-label">Type <code>{{ target.email }}</code> to confirm</span><input type="text" name="confirm" required autocomplete="off"></label></div>
+    <p class="cell-help">Permanently deletes this user and all of their financial data.</p>
+    <button class="btn danger-tint">Delete User</button>
   </form>
   {% endif %}
-</section>
+</div>
 {% endif %}
 </div>
 {% endif %}

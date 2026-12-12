@@ -43,6 +43,17 @@ BILL_FREQUENCIES = {
     "once": "One time",
 }
 _INTERVAL_DAYS = {"weekly": 7, "biweekly": 14}
+
+# How many times a month each schedule occurs on average (one-time items count as 0).
+MONTHLY_FACTOR = {
+    "weekly": Decimal(52) / 12, "biweekly": Decimal(26) / 12, "semimonthly": Decimal(2),
+    "monthly": Decimal(1), "quarterly": Decimal(1) / 3, "semiannual": Decimal(1) / 6,
+    "yearly": Decimal(1) / 12, "once": Decimal(0),
+}
+
+
+def monthly_equivalent(amount, frequency: str) -> Decimal:
+    return money(Decimal(amount) * MONTHLY_FACTOR.get(frequency, Decimal(0)))
 _INTERVAL_MONTHS = {"monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
 
 

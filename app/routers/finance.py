@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import budget
+from .. import budget, charts
 from ..db import get_db
 from ..models import Bill, Category, Debt, Paycheck, Transaction
 from ..security import Ledger, audit, csrf_protect, ledger_read, ledger_write
@@ -26,6 +26,18 @@ def user_today(ledger: Ledger) -> dt.date:
         return dt.datetime.now(ZoneInfo(ledger.auth.user.timezone or "UTC")).date()
     except Exception:  # noqa: BLE001
         return dt.date.today()
+
+
+def nice_date(d: dt.date, today: dt.date) -> str:
+    delta = (d - today).days
+    if delta == 0:
+        return "Today"
+    if delta == 1:
+        return "Tomorrow"
+    if delta == -1:
+        return "Yesterday"
+    fmt = "%a, %b %-d" if d.year == today.year else "%b %-d, %Y"
+    return d.strftime(fmt)
 
 
 # --------------------------------------------------------------------------
@@ -42,6 +54,7 @@ class F:
     default: Any = None
     min: Decimal | int | None = None
     max: Decimal | int | None = None
+    placeholder: str = ""
 
 
 @dataclass
@@ -50,15 +63,12 @@ class Spec:
     model: Any
     title: str
     singular: str
+    icon: str
     fields: list[F]
-    columns: list[tuple[str, Callable[[Any, dict], Any]]]
+    row: Callable[[Any, dict], dict]
     sort: Callable[[Any], Any]
     intro: str = ""
     validate: Callable[[dict], None] | None = None
-
-
-def _yn(v: bool) -> str:
-    return "Yes" if v else "No"
 
 
 def _validate_category(values: dict) -> None:
@@ -66,96 +76,110 @@ def _validate_category(values: dict) -> None:
         raise FormError("A percentage allocation cannot exceed 100.")
 
 
+def _paycheck_row(o, c):
+    return {"title": o.name, "amount": budget.money(o.amount),
+            "subtitle": f"{budget.PAYCHECK_FREQUENCIES.get(o.frequency, o.frequency)} · next {nice_date(c['next'].get(o.id, o.start_date), c['today'])}",
+            "muted": not o.active, "dot": c["colors"].get(o.id)}
+
+
+def _bill_row(o, c):
+    parts = [budget.BILL_FREQUENCIES.get(o.frequency, o.frequency), f"due {nice_date(c['next'].get(o.id, o.next_due), c['today'])}"]
+    if o.category:
+        parts.append(o.category)
+    return {"title": o.name, "amount": budget.money(o.amount), "subtitle": " · ".join(parts),
+            "badge": "Autopay" if o.autopay else None, "muted": not o.active, "dot": c["colors"].get(o.category or "")}
+
+
+def _debt_row(o, c):
+    pay = budget.money(o.min_payment + (o.extra_payment or 0))
+    return {"title": o.name, "amount": budget.money(o.balance),
+            "subtitle": f"{o.apr}% APR · ${pay:,.2f}/mo · {c['payoff'].get(o.id, '')}",
+            "muted": not o.active, "dot": c["colors"].get(o.id)}
+
+
+def _category_row(o, c):
+    alloc = f"{o.alloc_value}% of income" if o.alloc_type == "percent" else f"${budget.money(o.alloc_value):,.2f} per paycheck"
+    return {"title": o.name, "amount": None, "subtitle": f"{o.kind.title()} · {alloc}",
+            "badge": "Savings" if o.kind == "savings" else None, "muted": not o.active,
+            "dot": c["colors"].get(o.id)}
+
+
+def _txn_row(o, c):
+    return {"title": o.description, "amount": budget.money(o.amount),
+            "subtitle": c["cat_names"].get(o.category_id, "Uncategorized"),
+            "dot": c["colors"].get(o.category_id, "other"), "refund": o.amount < 0}
+
+
 SPECS: dict[str, Spec] = {
     "paychecks": Spec(
-        key="paychecks", model=Paycheck, title="Paychecks", singular="Paycheck",
+        key="paychecks", model=Paycheck, title="Paychecks", singular="Paycheck", icon="income",
         intro="Your take-home pay. Pay periods are built from these dates.",
         fields=[
-            F("name", "Name", help="e.g. Main job"),
-            F("amount", "Take-home amount", "money"),
+            F("name", "Name", placeholder="Main job"),
+            F("amount", "Take-home amount", "money", placeholder="0.00"),
             F("frequency", "How often", "select", options=budget.PAYCHECK_FREQUENCIES, default="biweekly"),
             F("start_date", "A pay date", "date", help="Any past or upcoming pay date on this schedule."),
             F("second_day", "Second pay day of month", "int", required=False, min=1, max=31,
               help="Only for twice-a-month pay. Leave blank for 15 days after the first."),
             F("active", "Active", "bool", default=True),
         ],
-        columns=[("Name", lambda o, c: o.name), ("Amount", lambda o, c: budget.money(o.amount)),
-                 ("Frequency", lambda o, c: budget.PAYCHECK_FREQUENCIES.get(o.frequency, o.frequency)),
-                 ("Pay date", lambda o, c: o.start_date), ("Active", lambda o, c: _yn(o.active))],
-        sort=lambda o: o.name.lower(),
+        row=_paycheck_row, sort=lambda o: (not o.active, o.name.lower()),
     ),
     "bills": Spec(
-        key="bills", model=Bill, title="Bills", singular="Bill",
-        intro="Recurring and one-time bills. Each is deducted from the pay period it falls in.",
+        key="bills", model=Bill, title="Bills", singular="Bill", icon="bill",
+        intro="Recurring and one-time bills. Each is taken from the pay period it falls in.",
         fields=[
-            F("name", "Name"),
-            F("amount", "Amount", "money"),
+            F("name", "Name", placeholder="Rent"),
+            F("amount", "Amount", "money", placeholder="0.00"),
             F("frequency", "How often", "select", options=budget.BILL_FREQUENCIES, default="monthly"),
             F("next_due", "Due date", "date", help="Any due date on this schedule (past or upcoming)."),
-            F("category", "Category", required=False, help="e.g. Housing, Utilities"),
+            F("category", "Category", required=False, placeholder="Housing, Utilities…"),
             F("autopay", "Autopay", "bool", default=False),
             F("notes", "Notes", "textarea", required=False),
             F("active", "Active", "bool", default=True),
         ],
-        columns=[("Name", lambda o, c: o.name), ("Amount", lambda o, c: budget.money(o.amount)),
-                 ("Frequency", lambda o, c: budget.BILL_FREQUENCIES.get(o.frequency, o.frequency)),
-                 ("Due", lambda o, c: o.next_due), ("Category", lambda o, c: o.category or ""),
-                 ("Autopay", lambda o, c: _yn(o.autopay)), ("Active", lambda o, c: _yn(o.active))],
-        sort=lambda o: o.next_due.day,
+        row=_bill_row, sort=lambda o: (not o.active, o.next_due.day),
     ),
     "debts": Spec(
-        key="debts", model=Debt, title="Debts", singular="Debt",
-        intro="Loans and credit cards. Monthly payments are deducted from the pay period they fall in.",
+        key="debts", model=Debt, title="Debts", singular="Debt", icon="debt",
+        intro="Loans and credit cards. Monthly payments are taken from the pay period they fall in.",
         fields=[
-            F("name", "Name"),
-            F("balance", "Current balance", "money"),
-            F("apr", "Interest rate (APR %)", "decimal", min=Decimal(0), max=Decimal(100)),
-            F("min_payment", "Minimum monthly payment", "money"),
-            F("extra_payment", "Extra monthly payment", "money", required=False, default=Decimal("0")),
+            F("name", "Name", placeholder="Visa card"),
+            F("balance", "Current balance", "money", placeholder="0.00"),
+            F("apr", "Interest rate (APR %)", "decimal", min=Decimal(0), max=Decimal(100), placeholder="0.0"),
+            F("min_payment", "Minimum monthly payment", "money", placeholder="0.00"),
+            F("extra_payment", "Extra monthly payment", "money", required=False, default=Decimal("0"), placeholder="0.00"),
             F("next_due", "Payment due date", "date"),
             F("notes", "Notes", "textarea", required=False),
             F("active", "Active", "bool", default=True),
         ],
-        columns=[("Name", lambda o, c: o.name), ("Balance", lambda o, c: budget.money(o.balance)),
-                 ("APR", lambda o, c: f"{o.apr}%"),
-                 ("Monthly payment", lambda o, c: budget.money(o.min_payment + (o.extra_payment or 0))),
-                 ("Paid off", lambda o, c: c["payoff"].get(o.id, "")),
-                 ("Active", lambda o, c: _yn(o.active))],
-        sort=lambda o: -o.apr,
+        row=_debt_row, sort=lambda o: (not o.active, -o.apr),
     ),
     "categories": Spec(
-        key="categories", model=Category, title="Budget categories", singular="Category",
+        key="categories", model=Category, title="Budget", singular="Category", icon="budget",
         intro="Envelopes funded from each paycheck. Spending envelopes count toward money available "
               "to spend; savings envelopes are set aside.",
         fields=[
-            F("name", "Name", help="e.g. Groceries, Gas, Emergency fund"),
+            F("name", "Name", placeholder="Groceries"),
             F("kind", "Type", "select", options={"spending": "Spending", "savings": "Savings"}, default="spending"),
             F("alloc_type", "Allocation", "select",
-              options={"fixed": "Fixed amount per paycheck", "percent": "Percent of income"}, default="fixed"),
-            F("alloc_value", "Amount or percent", "decimal", min=Decimal(0), max=Decimal(1000000)),
+              options={"fixed": "Per paycheck", "percent": "% of income"}, default="fixed"),
+            F("alloc_value", "Amount or percent", "decimal", min=Decimal(0), max=Decimal(1000000), placeholder="0"),
             F("active", "Active", "bool", default=True),
         ],
-        columns=[("Name", lambda o, c: o.name), ("Type", lambda o, c: o.kind.title()),
-                 ("Allocation", lambda o, c: f"{o.alloc_value}% of income" if o.alloc_type == "percent"
-                  else f"${budget.money(o.alloc_value):,.2f} per paycheck"),
-                 ("Active", lambda o, c: _yn(o.active))],
-        sort=lambda o: (o.kind, o.name.lower()),
+        row=_category_row, sort=lambda o: (not o.active, o.kind, o.name.lower()),
         validate=_validate_category,
     ),
     "transactions": Spec(
-        key="transactions", model=Transaction, title="Expenses", singular="Expense",
-        intro="Spending you log is subtracted from what's available this pay period. "
-              "Enter a negative amount for a refund.",
+        key="transactions", model=Transaction, title="Expenses", singular="Expense", icon="card",
+        intro="Spending you log comes out of what's available this pay period. Enter a negative amount for a refund.",
         fields=[
-            F("date", "Date", "date"),
-            F("amount", "Amount", "signed_money"),
-            F("description", "Description"),
+            F("amount", "Amount", "signed_money", placeholder="0.00"),
+            F("description", "Description", placeholder="What was it?"),
             F("category_id", "Category", "category", required=False),
+            F("date", "Date", "date"),
         ],
-        columns=[("Date", lambda o, c: o.date), ("Description", lambda o, c: o.description),
-                 ("Category", lambda o, c: c["cat_names"].get(o.category_id, "Uncategorized")),
-                 ("Amount", lambda o, c: budget.money(o.amount))],
-        sort=lambda o: (-o.date.toordinal(), -o.id),
+        row=_txn_row, sort=lambda o: (-o.date.toordinal(), -o.id),
     ),
 }
 
@@ -237,38 +261,102 @@ def _form_ctx(spec: Spec, db: Session, ledger: Ledger, obj=None, values=None, er
             "categories": _categories(db, ledger.owner_id)}
 
 
+def _next_dates(items, attr: str, freq_of, today: dt.date) -> dict[int, dt.date]:
+    out = {}
+    for o in items:
+        occ = budget.occurrences(freq_of(o), getattr(o, attr), today, today + dt.timedelta(days=400),
+                                 getattr(o, "second_day", None))
+        out[o.id] = occ[0] if occ else getattr(o, attr)
+    return out
+
+
+def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dict:
+    today = user_today(ledger)
+    items = sorted(db.scalars(select(spec.model).where(spec.model.owner_id == ledger.owner_id)), key=spec.sort)
+    cats = _categories(db, ledger.owner_id)
+    cat_colors = charts.color_map([c.id for c in cats])
+    ctx: dict[str, Any] = {"today": today, "cat_names": {c.id: c.name for c in cats}, "colors": {},
+                           "payoff": {}, "next": {}}
+    extra: dict[str, Any] = {}
+    active = [o for o in items if getattr(o, "active", True)]
+
+    if spec.key == "paychecks":
+        ctx["colors"] = charts.color_map([o.id for o in items])
+        ctx["next"] = _next_dates(items, "start_date", lambda o: o.frequency, today)
+        monthly = [(o.name, budget.monthly_equivalent(o.amount, o.frequency), ctx["colors"][o.id]) for o in active]
+        extra["chart"] = charts.donut(monthly, "Per month")
+        extra["chart_title"] = "Monthly income by source"
+    elif spec.key == "bills":
+        names = sorted({(o.category or "") for o in items}, key=lambda n: (n == "", n.lower()))
+        ctx["colors"] = {n: (charts.SLOTS[i] if i < len(charts.SLOTS) and n else "other") for i, n in enumerate(names)}
+        ctx["next"] = _next_dates(items, "next_due", lambda o: o.frequency, today)
+        by_cat: dict[str, Decimal] = {}
+        for o in active:
+            by_cat[o.category or ""] = by_cat.get(o.category or "", Decimal(0)) + budget.monthly_equivalent(o.amount, o.frequency)
+        extra["chart"] = charts.donut([(n or "Uncategorized", v, ctx["colors"][n]) for n, v in by_cat.items()], "Per month")
+        extra["chart_title"] = "Monthly bills by category"
+    elif spec.key == "debts":
+        ctx["colors"] = charts.color_map([o.id for o in items])
+        for d in items:
+            r = budget.payoff_single(d.balance, d.apr, d.min_payment + (d.extra_payment or 0), today)
+            ctx["payoff"][d.id] = f"paid off {r.payoff_date:%b %Y}" if r.months else "never paid off at this rate"
+        extra["chart"] = charts.donut([(d.name, d.balance, ctx["colors"][d.id]) for d in active], "Owed")
+        extra["chart_title"] = "What you owe"
+        extra["strategies"] = [
+            ("Avalanche", "Highest interest first", budget.payoff_plan(items, "avalanche", today)),
+            ("Snowball", "Smallest balance first", budget.payoff_plan(items, "snowball", today)),
+        ]
+    elif spec.key == "categories":
+        ctx["colors"] = cat_colors
+        data = budget.load_ledger(db, ledger.owner_id)
+        period = budget.current_period(data, today)
+        extra["chart"] = charts.donut([(c.name, c.allocated, cat_colors.get(c.id, "other")) for c in period.categories],
+                                      "This period")
+        extra["chart_title"] = "How this pay period is budgeted"
+    elif spec.key == "transactions":
+        ctx["colors"] = cat_colors
+        month = request.query_params.get("month") or f"{today:%Y-%m}"
+        if month != "all":
+            try:
+                y, m = (int(x) for x in month.split("-"))
+                items = [t for t in items if t.date.year == y and t.date.month == m]
+                first = dt.date(y, m, 1)
+                extra["month_label"] = first.strftime("%B %Y")
+                prev = first - dt.timedelta(days=1)
+                nxt = (first + dt.timedelta(days=32)).replace(day=1)
+                extra["prev_month"] = f"{prev:%Y-%m}"
+                extra["next_month"] = f"{nxt:%Y-%m}" if nxt <= today else None
+            except ValueError:
+                month = "all"
+        extra["month"] = month
+        extra["total"] = sum((t.amount for t in items), Decimal(0))
+        by_cat: dict[int | None, Decimal] = {}
+        for t in items:
+            by_cat[t.category_id] = by_cat.get(t.category_id, Decimal(0)) + t.amount
+        extra["chart"] = charts.donut(
+            [(ctx["cat_names"].get(cid, "Uncategorized"), v, cat_colors.get(cid, "other")) for cid, v in by_cat.items()],
+            "Spent")
+        extra["chart_title"] = f"Spending · {extra.get('month_label', 'all time')}"
+        items = items[:500]
+        groups: list[tuple[str, list]] = []
+        for t in items:
+            label = nice_date(t.date, today)
+            if not groups or groups[-1][0] != label:
+                groups.append((label, []))
+            groups[-1][1].append((t, spec.row(t, ctx)))
+        extra["groups"] = groups
+
+    extra["rows"] = [(o, spec.row(o, ctx)) for o in items]
+    return {"spec": spec, **extra}
+
+
 def _register(spec: Spec) -> None:
     base = f"/{spec.key}"
 
     @router.get(base, name=f"{spec.key}_list")
     def list_view(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = Depends(get_db)):
         request.state.ledger = ledger
-        items = sorted(db.scalars(select(spec.model).where(spec.model.owner_id == ledger.owner_id)), key=spec.sort)
-        ctx: dict[str, Any] = {"cat_names": {c.id: c.name for c in _categories(db, ledger.owner_id)}, "payoff": {}}
-        extra: dict[str, Any] = {}
-        today = user_today(ledger)
-        if spec.key == "debts":
-            for d in items:
-                r = budget.payoff_single(d.balance, d.apr, d.min_payment + (d.extra_payment or 0), today)
-                ctx["payoff"][d.id] = f"{r.payoff_date:%b %Y} ({r.months} mo)" if r.months else "Never at this payment"
-            extra["strategies"] = {
-                "Avalanche (highest APR first)": budget.payoff_plan(items, "avalanche", today),
-                "Snowball (smallest balance first)": budget.payoff_plan(items, "snowball", today),
-            }
-            extra["total_debt"] = sum((d.balance for d in items if d.active), Decimal(0))
-        if spec.key == "transactions":
-            month = request.query_params.get("month", "")
-            if month:
-                try:
-                    y, m = (int(x) for x in month.split("-"))
-                    items = [t for t in items if t.date.year == y and t.date.month == m]
-                except ValueError:
-                    month = ""
-            extra["month"] = month
-            extra["total"] = sum((t.amount for t in items), Decimal(0))
-            items = items[:500]
-        rows = [(o, [fn(o, ctx) for _, fn in spec.columns]) for o in items]
-        return render(request, "finance/list.html", {"spec": spec, "rows": rows, **extra})
+        return render(request, "finance/list.html", _list_page(spec, request, ledger, db))
 
     @router.get(base + "/new")
     def new_form(request: Request, ledger: Ledger = Depends(ledger_write), db: Session = Depends(get_db)):
@@ -336,20 +424,40 @@ for _spec in SPECS.values():
 # --------------------------------------------------------------------------
 # Dashboard and plan
 # --------------------------------------------------------------------------
+def _greeting(ledger: Ledger) -> str:
+    try:
+        hour = dt.datetime.now(ZoneInfo(ledger.auth.user.timezone or "UTC")).hour
+    except Exception:  # noqa: BLE001
+        hour = 12
+    part = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
+    return f"Good {part}, {ledger.auth.user.display_name.split()[0]}"
+
+
 @router.get("/")
 def dashboard(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = Depends(get_db)):
     request.state.ledger = ledger
     today = user_today(ledger)
     data = budget.load_ledger(db, ledger.owner_id)
     period = budget.current_period(data, today)
+    cats = sorted(data.categories, key=lambda c: c.name.lower())
+    colors = charts.color_map([c.id for c in cats])
+    names = {c.id: c.name for c in cats}
     recent = sorted([t for t in data.transactions if period.start <= t.date <= period.end],
-                    key=lambda t: (t.date, t.id), reverse=True)[:10]
+                    key=lambda t: (t.date, t.id), reverse=True)[:8]
+    length = (period.end - period.start).days + 1
+    elapsed = min(max((today - period.start).days + 1, 0), length)
     return render(request, "finance/dashboard.html", {
-        "period": period, "recent": recent, "today": today,
-        "categories": _categories(db, ledger.owner_id),
-        "cat_names": {c.id: c.name for c in data.categories},
+        "period": period, "today": today, "greeting": _greeting(ledger),
+        "recent": [(t, nice_date(t.date, today)) for t in recent],
+        "upcoming": [(i, nice_date(i.date, today)) for i in period.bills_due_soon],
+        "categories": [c for c in cats if c.active],
+        "cat_names": names, "colors": colors,
         "has_paychecks": bool(data.paychecks),
         "total_debt": sum((d.balance for d in data.debts if d.active), Decimal(0)),
+        "period_pct": round(elapsed / length * 100) if length else 0,
+        "alloc_chart": charts.allocation_donut(period),
+        "spend_chart": charts.spending_donut(period, names, colors),
+        "rings_chart": charts.rings(period, colors),
     })
 
 
@@ -362,4 +470,16 @@ def plan(request: Request, ledger: Ledger = Depends(ledger_read), db: Session = 
         count = max(1, min(int(request.query_params.get("periods", 6)), 26))
     except ValueError:
         count = 6
-    return render(request, "finance/plan.html", {"periods": budget.forecast(data, today, count), "count": count})
+    periods = budget.forecast(data, today, count)
+    sums: dict[str, list] = {}
+    for p in periods:
+        for label, value, color in charts.allocation_items(p):
+            entry = sums.setdefault(label, [Decimal(0), color])
+            entry[0] += value
+    n = len(periods) or 1
+    avg = charts.donut([(lbl, v / n, col) for lbl, (v, col) in sums.items()], "Avg. paycheck",
+                       sum((p.income_total for p in periods), Decimal(0)) / n)
+    return render(request, "finance/plan.html", {
+        "periods": periods, "count": count, "bars": charts.plan_bars(periods), "avg_chart": avg,
+        "shortfalls": sum(1 for p in periods if p.is_shortfall or p.unallocated < 0),
+    })

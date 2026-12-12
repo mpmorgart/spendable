@@ -208,7 +208,14 @@ class TwoFactorSetupRequired(Exception):
     pass
 
 
-def load_session(db: Session, request: Request, allow_pending_2fa: bool = False) -> Auth | None:
+def load_session(
+    db: Session, request: Request, allow_pending_2fa: bool = False, touch: bool = True
+) -> Auth | None:
+    """Return the signed-in session, or None.
+
+    touch=False is for background requests (the live-update stream): they must
+    not keep an idle session alive.
+    """
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         return None
@@ -228,7 +235,7 @@ def load_session(db: Session, request: Request, allow_pending_2fa: bool = False)
         db.delete(sess)
         db.commit()
         return None
-    if (now - sess.last_seen_at).total_seconds() > 30:
+    if touch and (now - sess.last_seen_at).total_seconds() > 30:
         sess.last_seen_at = now
         db.commit()
     return Auth(user=user, session=sess, token=token)
@@ -292,7 +299,7 @@ class Ledger:
         return self.owner.id == self.auth.user.id
 
 
-def _resolve_ledger(db: Session, auth: Auth) -> Ledger:
+def resolve_ledger(db: Session, auth: Auth) -> Ledger:
     user = auth.user
     target = auth.session.active_ledger_id
     if target and target != user.id:
@@ -310,11 +317,11 @@ def _resolve_ledger(db: Session, auth: Auth) -> Ledger:
 
 
 def ledger_read(db: Session = Depends(get_db), auth: Auth = Depends(require(FINANCE_READ))) -> Ledger:
-    return _resolve_ledger(db, auth)
+    return resolve_ledger(db, auth)
 
 
 def ledger_write(db: Session = Depends(get_db), auth: Auth = Depends(require(FINANCE_READ))) -> Ledger:
-    ledger = _resolve_ledger(db, auth)
+    ledger = resolve_ledger(db, auth)
     if not ledger.can_write:
         raise HTTPException(status_code=403, detail="You have read-only access to this ledger.")
     return ledger

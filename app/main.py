@@ -6,14 +6,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import get_settings
 from .db import SessionLocal
-from .routers import account, admin, auth, finance
+from .routers import account, admin, auth, finance, live
 from .security import LoginRequired, PasswordChangeRequired, TwoFactorSetupRequired
 from .startup import init_db
 from .web import render
@@ -33,6 +33,7 @@ app.include_router(auth.router)
 app.include_router(account.router)
 app.include_router(finance.router)
 app.include_router(admin.router)
+app.include_router(live.router)
 
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
@@ -82,6 +83,26 @@ async def _http_error(request: Request, exc: HTTPException):
          "detail": exc.detail if isinstance(exc.detail, str) else ""},
         status_code=exc.status_code,
     )
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    """Lets "Add to Home Screen" install the app with its own icon, full screen."""
+    name = get_settings().app_name
+    return JSONResponse({
+        "name": name,
+        "short_name": name if len(name) <= 12 else "Finance",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#f2f2f7",
+        "theme_color": "#f5f5f7",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }, media_type="application/manifest+json")
 
 
 @app.get("/healthz", include_in_schema=False)

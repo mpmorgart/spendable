@@ -1,104 +1,118 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Summary{% endblock %}
 {% block content %}
-{% if not has_paychecks %}
-<div class="flash info">Start by <a href="/paychecks/new">adding a paycheck</a>, then your <a href="/bills/new">bills</a>, <a href="/debts/new">debts</a> and <a href="/categories/new">budget categories</a>.</div>
-{% endif %}
-<div class="period-head">
-  <h1>This pay period</h1>
-  <span class="muted">{{ period.start.strftime('%b %d') }} to {{ period.end.strftime('%b %d, %Y') }} · {{ period.days_left }} day{{ '' if period.days_left == 1 else 's' }} left</span>
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ today.strftime('%A, %B %-d') }}</p>
+    <h1>{{ greeting }}</h1>
+  </div>
+  {% if ledger.can_write %}
+  <div class="actions"><a class="btn primary" href="/transactions/new" data-sheet>{{ ui.icon('plus') }}<span>Add Expense</span></a></div>
+  {% endif %}
 </div>
 
-<div class="stats">
-  <div class="stat hero {% if period.available_to_spend < 0 %}neg{% endif %}">
-    <div class="label">Available to spend</div>
-    <div class="value">{{ period.available_to_spend | money }}</div>
-    <div class="sub">About {{ period.daily_allowance | money }} per day</div>
-  </div>
-  <div class="stat"><div class="label">Income</div><div class="value">{{ period.income_total | money }}</div></div>
-  <div class="stat"><div class="label">Bills</div><div class="value">{{ period.bills_total | money }}</div></div>
-  <div class="stat"><div class="label">Debt payments</div><div class="value">{{ period.debts_total | money }}</div></div>
-  <div class="stat"><div class="label">Savings</div><div class="value">{{ period.savings_total | money }}</div></div>
-  <div class="stat"><div class="label">Spent so far</div><div class="value">{{ period.spent | money }}</div></div>
+{% if not has_paychecks %}
+<div class="callout">
+  {{ ui.icon('wallet') }}
+  <div><strong>Let's set up your budget.</strong> Start with <a href="/paychecks/new" data-sheet>a paycheck</a>, then add <a href="/bills/new" data-sheet>bills</a>, <a href="/debts/new" data-sheet>debts</a> and <a href="/categories/new" data-sheet>budget categories</a>.</div>
 </div>
+{% endif %}
+
+<section class="hero {% if period.available_to_spend < 0 %}neg{% endif %}" id="hero" data-live-region>
+  <div class="hero-main">
+    <p class="hero-label">Available to Spend</p>
+    <p class="hero-value" data-money="{{ period.available_to_spend }}">{{ period.available_to_spend | money }}</p>
+    <p class="hero-sub">About <strong data-money="{{ period.daily_allowance }}">{{ period.daily_allowance | money }}</strong> a day · {{ period.days_left }} day{{ '' if period.days_left == 1 else 's' }} left</p>
+  </div>
+  <div class="hero-period">
+    <div class="period-bar" role="img" aria-label="{{ period_pct }}% of this pay period has passed">
+      <svg viewBox="0 0 100 6" preserveAspectRatio="none"><rect class="pb-track" width="100" height="6" rx="3"/><rect class="pb-fill" width="{{ period_pct }}" height="6" rx="3"/></svg>
+    </div>
+    <p class="hero-dates">{{ period.start.strftime('%b %-d') }} – {{ period.end.strftime('%b %-d') }}</p>
+  </div>
+  <dl class="stats">
+    <div><dt>Income</dt><dd data-money="{{ period.income_total }}">{{ period.income_total | money }}</dd></div>
+    <div><dt>Bills</dt><dd data-money="{{ period.bills_total }}">{{ period.bills_total | money }}</dd></div>
+    <div><dt>Debts</dt><dd data-money="{{ period.debts_total }}">{{ period.debts_total | money }}</dd></div>
+    <div><dt>Savings</dt><dd data-money="{{ period.savings_total }}">{{ period.savings_total | money }}</dd></div>
+    <div><dt>Spent</dt><dd data-money="{{ period.spent }}">{{ period.spent | money }}</dd></div>
+  </dl>
+</section>
+
+<div id="alerts" data-live-region>
 {% if period.is_shortfall %}
 <div class="flash error">Bills, debt payments and savings this period are {{ (-period.spendable) | money }} more than your income.</div>
 {% elif period.unallocated < 0 %}
-<div class="flash warn">Your envelopes are over-allocated by {{ (-period.unallocated) | money }} this period.</div>
+<div class="flash warn">Your categories are over-budgeted by {{ (-period.unallocated) | money }} this period.</div>
 {% endif %}
-
-<div class="grid2">
-<section class="card">
-  <h2>Envelopes</h2>
-  {% if period.categories %}
-  <table>
-    <thead><tr><th>Category</th><th class="num">Budgeted</th><th class="num">Spent</th><th class="num">Left</th><th></th></tr></thead>
-    <tbody>
-    {% for c in period.categories %}
-      {% set pct = ((c.spent / c.allocated * 100) if c.allocated > 0 else (100 if c.spent > 0 else 0)) | float %}
-      <tr>
-        <td>{{ c.name }}{% if c.kind == 'savings' %} <span class="tag">savings</span>{% endif %}</td>
-        <td class="num">{{ c.allocated | money }}</td>
-        <td class="num">{{ c.spent | money }}</td>
-        <td class="num {% if c.remaining < 0 %}neg-text{% endif %}">{{ c.remaining | money }}</td>
-        <td><meter min="0" max="100" low="75" high="95" optimum="0" value="{{ [pct, 100] | min }}"></meter></td>
-      </tr>
-    {% endfor %}
-    {% if period.uncategorized_spent %}<tr><td>Uncategorized</td><td></td><td class="num">{{ period.uncategorized_spent | money }}</td><td></td><td></td></tr>{% endif %}
-    <tr class="total"><td>Unallocated</td><td class="num {% if period.unallocated < 0 %}neg-text{% endif %}">{{ period.unallocated | money }}</td><td></td><td></td><td></td></tr>
-    </tbody>
-  </table>
-  {% else %}<p class="muted">No categories yet. <a href="/categories/new">Add one</a>.</p>{% endif %}
-</section>
-
-<section class="card">
-  <h2>Coming up this period</h2>
-  {% if period.bills_due_soon %}
-  <table>
-    <tbody>
-    {% for i in period.bills_due_soon %}
-      <tr><td>{{ i.date.strftime('%a %b %d') }}</td><td>{{ i.name }}{% if i.note %} <span class="tag">{{ i.note }}</span>{% endif %}</td><td class="num">{{ i.amount | money }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<p class="muted">Nothing else due before your next paycheck.</p>{% endif %}
-  <p class="muted mt">Total debt: {{ total_debt | money }}</p>
-</section>
 </div>
 
 <div class="grid2">
+  <section class="card" id="card-alloc" data-live-region>
+    <h2>Where your paycheck goes</h2>
+    <p class="card-sub">Income this pay period, split by purpose</p>
+    {{ ui.donut(alloc_chart, 'chart-alloc', 'Add a paycheck to see how it splits.') }}
+  </section>
+  <section class="card" id="card-spend" data-live-region>
+    <h2>Spending by category</h2>
+    <p class="card-sub">What you've logged since {{ period.start.strftime('%b %-d') }}</p>
+    {{ ui.donut(spend_chart, 'chart-spend', 'No spending logged this pay period.') }}
+  </section>
+</div>
+
+<section class="card" id="card-rings" data-live-region>
+  <div class="card-head"><div><h2>Budget rings</h2><p class="card-sub">How much of each spending category you've used</p></div>
+  <a class="link" href="/categories">Edit budget</a></div>
+  {{ ui.rings(rings_chart, 'chart-rings') }}
+  {% if period.unallocated != 0 %}<p class="foot-note">{{ 'Unallocated this period' if period.unallocated > 0 else 'Over-allocated by' }}: <strong>{{ period.unallocated | abs | money }}</strong></p>{% endif %}
+</section>
+
+<div class="grid2">
+  <section class="card" id="card-upcoming" data-live-region>
+    <div class="card-head"><h2>Coming up</h2><a class="link" href="/bills">All bills</a></div>
+    {% if upcoming %}
+    <div class="list flush">
+      {% for i, when in upcoming %}
+      <div class="row static"><span class="row-date"><span>{{ i.date.strftime('%b') }}</span><strong>{{ i.date.day }}</strong></span>
+        <span class="row-main"><span class="row-title">{{ i.name }}{% if i.note %} <span class="pill">{{ i.note }}</span>{% endif %}</span><span class="row-sub">{{ when }}</span></span>
+        <span class="row-amt">{{ i.amount | money }}</span></div>
+      {% endfor %}
+    </div>
+    {% else %}<p class="empty">Nothing else due before your next paycheck.</p>{% endif %}
+    <p class="foot-note">Total debt: <strong>{{ total_debt | money }}</strong></p>
+  </section>
+
+  <section class="card" id="card-recent" data-live-region>
+    <div class="card-head"><h2>Recent expenses</h2><a class="link" href="/transactions">See all</a></div>
+    {% if recent %}
+    <div class="list flush">
+      {% for t, when in recent %}
+      <a class="row" href="/transactions/{{ t.id }}/edit" {% if ledger.can_write %}data-sheet{% endif %}><span class="sw c-{{ colors.get(t.category_id, 'other') }}"></span>
+        <span class="row-main"><span class="row-title">{{ t.description }}</span><span class="row-sub">{{ cat_names.get(t.category_id, 'Uncategorized') }} · {{ when }}</span></span>
+        <span class="row-amt {% if t.amount < 0 %}pos{% endif %}">{{ t.amount | money }}</span></a>
+      {% endfor %}
+    </div>
+    {% else %}<p class="empty">No expenses logged this pay period.</p>{% endif %}
+  </section>
+</div>
+
 {% if ledger.can_write %}
-<section class="card">
-  <h2>Log an expense</h2>
-  <form method="post" action="/transactions/new" class="stack">
+<section class="card quick">
+  <h2>Quick add</h2>
+  <form method="post" action="/transactions/new" class="quick-form" data-ajax>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="next" value="/">
-    <div class="row">
-      <label>Amount <input type="text" name="amount" inputmode="decimal" required placeholder="0.00"></label>
-      <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" required></label>
-    </div>
-    <label>Description <input type="text" name="description" required maxlength="120"></label>
-    <label>Category
+    <label class="field amt"><span>Amount</span><input type="text" name="amount" inputmode="decimal" required placeholder="0.00" autocomplete="off"></label>
+    <label class="field grow"><span>Description</span><input type="text" name="description" required maxlength="120" placeholder="Coffee, groceries…" autocomplete="off"></label>
+    <label class="field"><span>Category</span>
       <select name="category_id"><option value="">Uncategorized</option>
-        {% for c in categories if c.active %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
       </select>
     </label>
-    <button class="btn primary">Add expense</button>
+    <label class="field"><span>Date</span><input type="date" name="date" value="{{ today.isoformat() }}" required></label>
+    <button type="submit" class="btn primary">Add</button>
   </form>
 </section>
 {% endif %}
-<section class="card">
-  <h2>Recent expenses</h2>
-  {% if recent %}
-  <table>
-    <tbody>
-    {% for t in recent %}
-      <tr><td>{{ t.date.strftime('%b %d') }}</td><td>{{ t.description }}<br><span class="muted">{{ cat_names.get(t.category_id, 'Uncategorized') }}</span></td><td class="num">{{ t.amount | money }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  <p><a href="/transactions">All expenses</a></p>
-  {% else %}<p class="muted">No expenses logged this period.</p>{% endif %}
-</section>
-</div>
 {% endblock %}

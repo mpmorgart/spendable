@@ -1,63 +1,107 @@
+{% import "_ui.html" as ui %}
+{%- set path = request.url.path -%}
+{%- macro nav(href, icon, label) -%}
+{%- set active = (path == href) if href == '/' else (path == href or path.startswith(href ~ '/')) -%}
+<a href="{{ href }}" class="nav-item {% if active %}active{% endif %}" {% if active %}aria-current="page"{% endif %}>{{ ui.icon(icon) }}<span>{{ label }}</span></a>
+{%- endmacro -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="{{ app_name() }}">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
   <title>{% block title %}{% endblock %}{% if self.title() %} · {% endif %}{{ app_name() }}</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body class="{% if user %}has-chrome{% else %}bare{% endif %}" {% if ledger %}data-live{% endif %}>
 {% if user %}
-<header class="topbar">
-  <a class="brand" href="/">{{ app_name() }}</a>
-  <nav class="mainnav">
-    {% if user.can('finance.read') %}
-    <a href="/">Dashboard</a>
-    <a href="/plan">Plan</a>
-    <a href="/transactions">Expenses</a>
-    <a href="/paychecks">Paychecks</a>
-    <a href="/bills">Bills</a>
-    <a href="/debts">Debts</a>
-    <a href="/categories">Categories</a>
-    {% endif %}
-    {% if user.can('users.read') or user.can('roles.manage') or user.can('audit.read') or user.can('system.manage') %}
-    <span class="sep"></span>
-    {% if user.can('users.read') %}<a href="/admin/users">Users</a>{% endif %}
-    {% if user.can('roles.manage') %}<a href="/admin/roles">Roles</a>{% endif %}
-    {% if user.can('audit.read') %}<a href="/admin/audit">Audit</a>{% endif %}
-    {% if user.can('system.manage') %}<a href="/admin/system">System</a>{% endif %}
-    {% endif %}
+<aside class="sidebar" aria-label="Main">
+  <a class="brand" href="/">{{ ui.icon('wallet') }}<span>{{ app_name() }}</span></a>
+  {% if user.can('finance.read') %}
+  <nav class="nav-group">
+    {{ nav('/', 'summary', 'Summary') }}
+    {{ nav('/plan', 'plan', 'Plan') }}
+    {{ nav('/transactions', 'card', 'Expenses') }}
+    {{ nav('/paychecks', 'income', 'Paychecks') }}
+    {{ nav('/bills', 'bill', 'Bills') }}
+    {{ nav('/debts', 'debt', 'Debts') }}
+    {{ nav('/categories', 'budget', 'Budget') }}
   </nav>
-  <div class="usermenu">
+  {% endif %}
+  {% if user.can('users.read') or user.can('roles.manage') or user.can('audit.read') or user.can('system.manage') %}
+  <p class="nav-label">Administration</p>
+  <nav class="nav-group">
+    {% if user.can('users.read') %}{{ nav('/admin/users', 'users', 'Users') }}{% endif %}
+    {% if user.can('roles.manage') %}{{ nav('/admin/roles', 'roles', 'Roles') }}{% endif %}
+    {% if user.can('audit.read') %}{{ nav('/admin/audit', 'audit', 'Audit Log') }}{% endif %}
+    {% if user.can('system.manage') %}{{ nav('/admin/system', 'system', 'System') }}{% endif %}
+  </nav>
+  {% endif %}
+  <div class="sidebar-foot">
     {% if shared_ledgers %}
-    <form method="post" action="/ledger/switch" class="ledger-switch">
+    <form method="post" action="/ledger/switch" class="ledger-switch" data-autosubmit>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label for="owner_id" class="sr-only">Viewing</label>
+      <label for="owner_id">Viewing</label>
       <select name="owner_id" id="owner_id">
         <option value="0">My finances</option>
         {% for s in shared_ledgers %}
-        <option value="{{ s.owner_id }}" {% if ledger and ledger.owner_id == s.owner_id %}selected{% endif %}>{{ s.owner.display_name }} ({{ s.level }})</option>
+        <option value="{{ s.owner_id }}" {% if ledger and ledger.owner_id == s.owner_id %}selected{% endif %}>{{ s.owner.display_name }}{{ ' (view only)' if s.level == 'view' }}</option>
         {% endfor %}
       </select>
-      <button type="submit" class="btn small">Switch</button>
+      <noscript><button type="submit" class="btn small">Switch</button></noscript>
     </form>
     {% endif %}
-    <a href="/account">{{ user.display_name }}</a>
-    <form method="post" action="/logout" class="inline">
+    <a class="me {% if path.startswith('/account') %}active{% endif %}" href="/account">
+      <span class="avatar">{{ user.display_name[:1] | upper }}</span>
+      <span class="me-text"><span class="me-name">{{ user.display_name }}</span><span class="me-role">{{ user.role.name }}</span></span>
+    </a>
+    <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="linkbtn">Sign out</button>
+      <button type="submit" class="nav-item signout">{{ ui.icon('logout') }}<span>Sign Out</span></button>
     </form>
   </div>
-</header>
-{% if ledger and not ledger.is_own %}
-<div class="banner">You are viewing <strong>{{ ledger.owner.display_name }}</strong>'s finances{% if not ledger.can_write %} (read only){% endif %}.</div>
+</aside>
 {% endif %}
+
+<div class="content">
+  {% if user %}
+  <header class="toolbar">
+    <span class="toolbar-title">{{ self.title() or app_name() }}</span>
+    {% if ledger %}<span class="live" id="live" title="Updates appear automatically"><span class="live-dot"></span><span class="live-text">Live</span></span>{% endif %}
+  </header>
+  {% if ledger and not ledger.is_own %}
+  <div class="banner">{{ ui.icon('share') }} You're viewing <strong>{{ ledger.owner.display_name }}</strong>'s finances{% if not ledger.can_write %} · view only{% endif %}</div>
+  {% endif %}
+  {% endif %}
+  <main class="{% block mainclass %}page{% endblock %}" id="main">
+    {% if flash %}<div class="flash {{ flash.kind }}" role="status" data-toast>{{ flash.msg }}</div>{% endif %}
+    {% if errors %}<div class="flash error" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+{% if user %}
+<nav class="tabbar" aria-label="Tabs">
+  {% if user.can('finance.read') %}
+  {{ nav('/', 'summary', 'Summary') }}
+  {{ nav('/plan', 'plan', 'Plan') }}
+  {{ nav('/transactions', 'card', 'Expenses') }}
+  {{ nav('/bills', 'bill', 'Bills') }}
+  {% endif %}
+  {{ nav('/more', 'more', 'More') }}
+</nav>
+<dialog class="sheet" id="sheet" aria-label="Edit"><div class="sheet-body" id="sheet-body"></div></dialog>
 {% endif %}
-<main class="{% block mainclass %}container{% endblock %}">
-  {% if flash %}<div class="flash {{ flash.kind }}" role="status">{{ flash.msg }}</div>{% endif %}
-  {% if errors %}<div class="flash error" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
-  {% block content %}{% endblock %}
-</main>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 </body>
 </html>

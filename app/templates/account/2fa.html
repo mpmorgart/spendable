@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Set up two-factor authentication{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Two-Factor Authentication{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Set up two-factor authentication</h1>
-  {% if required %}<p class="warn-text">This server requires two-factor authentication for every account.</p>{% endif %}
-  <ol>
-    <li>Scan this code with an authenticator app (Aegis, 1Password, Google Authenticator, etc.).</li>
-    <li>Enter the 6-digit code it shows.</li>
-  </ol>
-  <img class="qr" src="{{ qr }}" alt="QR code for your authenticator app">
-  <p class="muted">Can't scan? Enter this key manually: <code>{{ secret }}</code></p>
-  <form method="post" action="/account/2fa">
+<div class="narrow">
+  <div class="page-head"><div><h1>Two-factor authentication</h1>
+  {% if required %}<p class="lede warn-text">This server requires two-factor authentication for every account.</p>{% endif %}</div></div>
+  <div class="card center">
+    <p>Scan this code with an authenticator app, such as Passwords on iPhone and Mac, 1Password, or Google Authenticator.</p>
+    <img class="qr" src="{{ qr }}" alt="QR code for your authenticator app">
+    <p class="muted small">Can't scan? Enter this key: <code>{{ secret }}</code></p>
+  </div>
+  <form method="post" action="/account/2fa" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
-    <button type="submit" class="btn primary">Turn on 2FA</button>
+    <div class="group"><label class="cell stacked"><span class="sr-only">Code</span><input type="text" name="code" class="otp" inputmode="numeric" autocomplete="one-time-code" required placeholder="000000"></label></div>
+    <button type="submit" class="btn primary wide">Turn On</button>
   </form>
 </div>
 {% endblock %}

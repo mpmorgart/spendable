@@ -12,6 +12,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
 from . import budget
+from .charts import allocation_items
 from .config import get_settings
 from .models import User
 
@@ -65,6 +66,39 @@ def send_email(to: str, subject: str, text: str, html: str | None = None) -> Non
         server.send_message(msg)
 
 
+# Email clients don't support CSS variables or SVG, so the chart colors are
+# written out here. They match the light palette in static/style.css.
+ALLOC_COLORS = {"bills": "#ff9500", "debts": "#ff2d55", "spend": "#007aff", "save": "#30b0c7", "rest": "#c7c7cc"}
+
+
+def _allocation_bar(period: budget.Period) -> list[dict]:
+    """Where this paycheck goes, as widths for a stacked bar drawn with table cells."""
+    items = [(label, value, ALLOC_COLORS[key]) for label, value, key in allocation_items(period) if value > 0]
+    total = sum((v for _, v, _ in items), budget.ZERO)
+    if total <= 0:
+        return []
+    return [
+        {"label": label, "value": value, "color": color, "pct": max(round(float(value / total * 100)), 1)}
+        for label, value, color in items
+    ]
+
+
+def _envelopes(period: budget.Period) -> list[dict]:
+    out = []
+    for c in period.categories:
+        if c.kind != "spending":
+            continue
+        pct = float(c.spent / c.allocated * 100) if c.allocated > 0 else (100.0 if c.spent > 0 else 0.0)
+        out.append({"name": c.name, "spent": c.spent, "allocated": c.allocated, "remaining": c.remaining,
+                    "pct": min(max(round(pct), 0), 100), "over": c.remaining < 0})
+    return out
+
+
+def _period_pct(period: budget.Period, today: dt.date) -> int:
+    days = (period.end - period.start).days + 1
+    return min(max(round(((today - period.start).days + 1) / days * 100), 2), 100) if days > 0 else 100
+
+
 def render_recap(db: Session, user: User, today: dt.date) -> tuple[str, str, str]:
     data = budget.load_ledger(db, user.id)
     period = budget.current_period(data, today)
@@ -74,6 +108,10 @@ def render_recap(db: Session, user: User, today: dt.date) -> tuple[str, str, str
         (t.amount for t in data.transactions if t.date == yesterday), budget.ZERO
     )
     ctx = {
+        "alloc": _allocation_bar(period),
+        "envelopes": _envelopes(period),
+        "period_pct": _period_pct(period, today),
+        "yesterday": yesterday,
         "user": user,
         "today": today,
         "period": period,

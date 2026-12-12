@@ -1,51 +1,73 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{{ spec.title }}{% endblock %}
 {% block content %}
-<div class="period-head">
-  <h1>{{ spec.title }}</h1>
-  {% if ledger.can_write %}<a class="btn primary" href="/{{ spec.key }}/new">Add {{ spec.singular | lower }}</a>{% endif %}
+<div class="page-head">
+  <div><h1>{{ spec.title }}</h1><p class="lede">{{ spec.intro }}</p></div>
+  {% if ledger.can_write %}<div class="actions"><a class="btn primary" href="/{{ spec.key }}/new" data-sheet>{{ ui.icon('plus') }}<span>Add {{ spec.singular }}</span></a></div>{% endif %}
 </div>
-<p class="muted">{{ spec.intro }}</p>
 
 {% if spec.key == 'transactions' %}
-<form method="get" action="/transactions" class="row">
-  <label>Month <input type="month" name="month" value="{{ month }}"></label>
-  <button class="btn small">Filter</button>
-  {% if month %}<a href="/transactions">Clear</a>{% endif %}
-  <span class="muted">Total: {{ total | money }}</span>
-</form>
+<nav class="month-nav" aria-label="Month">
+  {% if prev_month %}<a class="btn icon-btn" href="/transactions?month={{ prev_month }}" aria-label="Previous month">{{ ui.icon('back') }}</a>{% endif %}
+  <span class="month-label">{{ month_label or 'All time' }}</span>
+  {% if next_month %}<a class="btn icon-btn" href="/transactions?month={{ next_month }}" aria-label="Next month">{{ ui.icon('chevron') }}</a>{% endif %}
+  <div class="segmented small" role="group">
+    <a href="/transactions" class="{% if month != 'all' %}on{% endif %}">Month</a>
+    <a href="/transactions?month=all" class="{% if month == 'all' %}on{% endif %}">All</a>
+  </div>
+</nav>
 {% endif %}
 
-<section class="card scroll">
-{% if rows %}
-<table>
-  <thead><tr>{% for label, _ in spec.columns %}<th>{{ label }}</th>{% endfor %}{% if ledger.can_write %}<th></th>{% endif %}</tr></thead>
-  <tbody>
-  {% for obj, cells in rows %}
-    <tr>
-      {% for cell in cells %}<td>{% if cell.__class__.__name__ == 'Decimal' %}{{ cell | money }}{% elif cell.__class__.__name__ == 'date' %}{{ cell.strftime('%b %d, %Y') }}{% else %}{{ cell }}{% endif %}</td>{% endfor %}
-      {% if ledger.can_write %}<td><a href="/{{ spec.key }}/{{ obj.id }}/edit">Edit</a></td>{% endif %}
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}<p class="muted">Nothing here yet.</p>{% endif %}
-</section>
+<div class="split">
+  <section class="card chart-card" id="list-chart" data-live-region>
+    <h2>{{ chart_title }}</h2>
+    {% if spec.key == 'transactions' %}<p class="card-sub">Total {{ total | money }}</p>{% endif %}
+    {{ ui.donut(chart, 'chart-list', 'Add some ' ~ spec.title | lower ~ ' to see the chart.') }}
+  </section>
+
+  <section class="list-col" id="list-rows" data-live-region>
+    {% if spec.key == 'transactions' %}
+      {% for label, items in groups %}
+      <h3 class="group-title">{{ label }}</h3>
+      <div class="list">
+        {% for o, r in items %}{{ ui.row('/transactions/' ~ o.id ~ '/edit', r, ledger.can_write) }}{% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state small"><p>No expenses {{ 'in ' ~ month_label if month_label else 'yet' }}.</p></div>
+      {% endfor %}
+    {% else %}
+      {% if rows %}
+      <div class="list">
+        {% for o, r in rows %}{{ ui.row('/' ~ spec.key ~ '/' ~ o.id ~ '/edit', r, ledger.can_write) }}{% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state small"><p>No {{ spec.title | lower }} yet.</p>
+        {% if ledger.can_write %}<a class="btn" href="/{{ spec.key }}/new" data-sheet>Add {{ spec.singular | lower }}</a>{% endif %}</div>
+      {% endif %}
+    {% endif %}
+  </section>
+</div>
 
 {% if spec.key == 'debts' and rows %}
-<section class="card">
+<section class="card" id="debt-strategies" data-live-region>
   <h2>Payoff strategies</h2>
-  <p class="muted">Total debt {{ total_debt | money }}. When a debt is paid off, its payment rolls into the next one.</p>
-  <table>
-    <thead><tr><th>Strategy</th><th>Debt free</th><th class="num">Total interest</th><th>Payoff order</th></tr></thead>
-    <tbody>
-    {% for name, r in strategies.items() %}
-      <tr><td>{{ name }}</td>
-        <td>{% if r.months %}{{ r.payoff_date.strftime('%b %Y') }} ({{ r.months }} months){% else %}Not at current payments{% endif %}</td>
-        <td class="num">{{ r.total_interest | money }}</td><td>{{ r.order | join(' → ') }}</td></tr>
+  <p class="card-sub">When a debt is paid off, its payment rolls into the next one.</p>
+  <div class="strategies">
+    {% for name, desc, r in strategies %}
+    <div class="strategy">
+      <p class="eyebrow">{{ name }} · {{ desc }}</p>
+      {% if r.months %}
+      <p class="big">{{ r.payoff_date.strftime('%B %Y') }}</p>
+      <p class="muted">Debt-free in {{ r.months }} months · {{ r.total_interest | money }} interest</p>
+      {% else %}
+      <p class="big neg">Not at current payments</p>
+      <p class="muted">Payments don't cover the interest. Add an extra payment.</p>
+      {% endif %}
+      {% if r.order %}<ol class="order">{% for n in r.order %}<li>{{ n }}</li>{% endfor %}</ol>{% endif %}
+    </div>
     {% endfor %}
-    </tbody>
-  </table>
+  </div>
 </section>
 {% endif %}
 {% endblock %}

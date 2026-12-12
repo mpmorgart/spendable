@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>{{ code }} · {{ title }}</h1>
-  {% if detail %}<p>{{ detail }}</p>{% endif %}
-  <p><a href="/">Back to dashboard</a></p>
+<div class="empty-state">
+  <p class="big-code">{{ code }}</p>
+  <h1>{{ title }}</h1>
+  {% if detail %}<p class="muted">{{ detail }}</p>{% endif %}
+  <p><a class="btn" href="/">Back to Summary</a></p>
 </div>
 {% endblock %}

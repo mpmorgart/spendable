@@ -1,45 +1,58 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Plan{% endblock %}
 {% block content %}
-<div class="period-head">
-  <h1>Paycheck plan</h1>
-  <form method="get" action="/plan" class="row">
-    <label>Periods
-      <select name="periods">{% for n in [3, 6, 12, 26] %}<option value="{{ n }}" {% if n == count %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
-    </label>
-    <button class="btn small">Show</button>
-  </form>
+<div class="page-head">
+  <div><h1>Plan</h1><p class="lede">How each upcoming paycheck is split between bills, debts, savings and spending.</p></div>
+  <div class="segmented" role="group" aria-label="Number of pay periods">
+    {% for n in [3, 6, 12, 26] %}<a href="/plan?periods={{ n }}" class="{% if n == count %}on{% endif %}">{{ n }}</a>{% endfor %}
+  </div>
 </div>
-<p class="muted">How each upcoming paycheck is split between bills, debt payments, savings and spending.</p>
 
-<section class="card scroll">
-<table class="plan">
-  <thead><tr><th>Period</th><th class="num">Income</th><th class="num">Bills</th><th class="num">Debts</th><th class="num">Savings</th><th class="num">Spending envelopes</th><th class="num">Unallocated</th><th class="num">Spendable</th></tr></thead>
-  <tbody>
-  {% for p in periods %}
-    <tr class="{% if p.is_shortfall %}shortfall{% endif %}">
-      <td>{{ p.start.strftime('%b %d') }} to {{ p.end.strftime('%b %d') }}{% if loop.first %} <span class="tag">current</span>{% endif %}</td>
-      <td class="num">{{ p.income_total | money }}</td>
-      <td class="num">{{ p.bills_total | money }}</td>
-      <td class="num">{{ p.debts_total | money }}</td>
-      <td class="num">{{ p.savings_total | money }}</td>
-      <td class="num">{{ p.spending_alloc_total | money }}</td>
-      <td class="num {% if p.unallocated < 0 %}neg-text{% endif %}">{{ p.unallocated | money }}</td>
-      <td class="num {% if p.spendable < 0 %}neg-text{% endif %}"><strong>{{ p.spendable | money }}</strong></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</section>
+<div class="split" id="plan-top" data-live-region>
+  <section class="card chart-card">
+    <h2>Average paycheck</h2>
+    <p class="card-sub">Across the next {{ count }} pay periods</p>
+    {{ ui.donut(avg_chart, 'chart-avg', 'Add a paycheck to see your plan.') }}
+  </section>
 
+  <section class="card">
+    <div class="card-head"><div><h2>Pay periods</h2>
+      <p class="card-sub">{% if shortfalls %}<span class="neg">{{ shortfalls }} period{{ 's' if shortfalls > 1 }} need{{ 's' if shortfalls == 1 }} attention</span>{% else %}Every period is covered{% endif %}</p></div></div>
+    <ul class="key">
+      {% for lbl, col in [('Bills','bills'),('Debt payments','debts'),('Spending','spend'),('Savings','save'),('Unallocated','rest')] %}
+      <li><span class="sw c-{{ col }}"></span>{{ lbl }}</li>
+      {% endfor %}
+    </ul>
+    <div class="bars">
+      {% for r in bars.rows %}
+      <div class="bar-row {% if r.short %}short{% endif %}">
+        <div class="bar-head"><span class="bar-label">{{ r.label }}{% if loop.first %} <span class="pill">Now</span>{% endif %}</span>
+          <span class="bar-val {% if r.unallocated < 0 %}neg{% endif %}">{% if r.unallocated < 0 %}{{ (-r.unallocated) | money }} short{% else %}{{ r.unallocated | money }} free{% endif %}</span></div>
+        <svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="{{ r.label }}: income {{ r.income | money }}">
+          <rect class="bar-track" width="100" height="10" rx="2"/>
+          {% for s in r.segments %}<rect class="bar-seg c-{{ s.color }}" x="{{ s.x }}" width="{{ s.w }}" height="10"><title>{{ s.label }}: {{ s.value | money }}</title></rect>{% endfor %}
+        </svg>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<div id="plan-periods" data-live-region>
 {% for p in periods %}
-<details class="card" {% if loop.first %}open{% endif %}>
-  <summary><strong>{{ p.start.strftime('%a %b %d') }} to {{ p.end.strftime('%a %b %d, %Y') }}</strong> · spendable {{ p.spendable | money }}</summary>
-  <div class="grid3 mt">
-    <div><h3>Income</h3><table>{% for i in p.income %}<tr><td>{{ i.date.strftime('%b %d') }}</td><td>{{ i.name }}</td><td class="num">{{ i.amount | money }}</td></tr>{% else %}<tr><td class="muted">None</td></tr>{% endfor %}</table></div>
-    <div><h3>Bills and debts</h3><table>{% for i in (p.bills + p.debts) | sort(attribute='date') %}<tr><td>{{ i.date.strftime('%b %d') }}</td><td>{{ i.name }}</td><td class="num">{{ i.amount | money }}</td></tr>{% else %}<tr><td class="muted">None</td></tr>{% endfor %}</table></div>
-    <div><h3>Envelopes</h3><table>{% for c in p.categories %}<tr><td>{{ c.name }}</td><td class="num">{{ c.allocated | money }}</td></tr>{% else %}<tr><td class="muted">None</td></tr>{% endfor %}</table></div>
+<details class="card disclosure" {% if loop.first %}open{% endif %}>
+  <summary>
+    <span><strong>{{ p.start.strftime('%a, %b %-d') }} – {{ p.end.strftime('%a, %b %-d') }}</strong>{% if loop.first %} <span class="pill">Now</span>{% endif %}</span>
+    <span class="{% if p.spendable < 0 %}neg{% endif %}">Spendable <strong>{{ p.spendable | money }}</strong></span>
+    {{ ui.icon('chevron', 'chev') }}
+  </summary>
+  <div class="grid3">
+    <div><h3>Income</h3><div class="list flush">{% for i in p.income %}<div class="row static"><span class="row-main"><span class="row-title">{{ i.name }}</span><span class="row-sub">{{ i.date.strftime('%b %-d') }}</span></span><span class="row-amt pos">{{ i.amount | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
+    <div><h3>Bills &amp; debts</h3><div class="list flush">{% for i in (p.bills + p.debts) | sort(attribute='date') %}<div class="row static"><span class="row-main"><span class="row-title">{{ i.name }}</span><span class="row-sub">{{ i.date.strftime('%b %-d') }}</span></span><span class="row-amt">{{ i.amount | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
+    <div><h3>Budget</h3><div class="list flush">{% for c in p.categories %}<div class="row static"><span class="row-main"><span class="row-title">{{ c.name }}</span><span class="row-sub">{{ c.kind | title }}</span></span><span class="row-amt">{{ c.allocated | money }}</span></div>{% else %}<p class="empty">None</p>{% endfor %}</div></div>
   </div>
 </details>
 {% endfor %}
+</div>
 {% endblock %}
