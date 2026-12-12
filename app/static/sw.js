@@ -1,12 +1,12 @@
-/* Finance Tracker service worker: offline pages, app shell cache, push notifications.
+/* Spendable service worker: offline pages, app shell cache, push notifications.
  *
  * Privacy: pages you open are kept in this device's cache so they work offline.
  * The cache is wiped on sign-out (Clear-Site-Data plus a message from the page)
  * and whenever a different person signs in. Account, admin, sign-in, receipt and
  * tax export pages, and any download, are never cached. */
-const SHELL = 'ft-shell-v2';
+const SHELL = 'ft-shell-v3';
 const PAGES = 'ft-pages-v1';
-const SHELL_FILES = ['/static/style.css', '/static/app.js', '/static/icons/icon-192.png', '/static/icons/icon.svg', '/offline'];
+const SHELL_FILES = ['/static/style.css', '/static/app.js', '/static/icons/icon-192.png', '/static/icons/icon.svg', '/static/icons/mark.svg', '/offline'];
 const NEVER_CACHE = /^\/(login|logout|setup|account|admin|receipts|push|api|done|manifest|tax\/|transactions\.csv)/;
 
 self.addEventListener('install', (e) => {
@@ -59,11 +59,11 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (_) { data = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(data.title || 'Finance Tracker', {
+  e.waitUntil(self.registration.showNotification(data.title || 'Spendable', {
     body: data.body || '',
     tag: data.tag || undefined,
     icon: '/static/icons/icon-192.png',
-    badge: '/static/icons/icon-192.png',
+    badge: '/static/icons/badge-96.png',
     data: { url: data.url || '/' },
   }));
 });

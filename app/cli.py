@@ -95,7 +95,7 @@ def main(argv: list[str]) -> int:
     if cmd == "send-test" and args:
         from .emailer import send_email
 
-        send_email(args[0], "Finance Tracker test email", "SMTP is configured correctly.")
+        send_email(args[0], "Spendable test email", "SMTP is configured correctly.")
         print("Sent.")
         return 0
     print(__doc__)

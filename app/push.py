@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .models import AppSetting, PushSubscription
 
-log = logging.getLogger("finance_tracker.push")
+log = logging.getLogger("spendable.push")
 
 VAPID_KEY = "vapid_private_key"
 # Push services of Chrome/Edge/Android, Firefox, Safari (macOS and iOS) and Windows.

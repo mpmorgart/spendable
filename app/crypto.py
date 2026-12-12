@@ -53,6 +53,8 @@ def _derive(master: bytes, info: bytes) -> bytes:
 
 class _Key:
     def __init__(self, master: bytes):
+        # These labels keep the app's original name on purpose: changing them would derive different
+        # keys and make every encrypted value unreadable.
         self.enc = _derive(master, b"finance-tracker/field-encryption")
         self.bidx = _derive(master, b"finance-tracker/blind-index")
         self.id = hashlib.sha256(self.enc).hexdigest()[:8]

@@ -112,7 +112,7 @@ def manifest():
     name = get_settings().app_name
     return JSONResponse({
         "name": name,
-        "short_name": name if len(name) <= 12 else "Finance",
+        "short_name": name if len(name) <= 12 else name[:12],
         "start_url": "/",
         "scope": "/",
         "display": "standalone",

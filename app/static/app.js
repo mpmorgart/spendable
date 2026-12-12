@@ -1,4 +1,4 @@
-/* Finance Tracker client: live updates, animated charts, sheets, toasts.
+/* Spendable client: live updates, animated charts, sheets, toasts.
  * Everything here is progressive enhancement: every page and form works without it.
  */
 (() => {

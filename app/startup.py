@@ -14,7 +14,7 @@ from .db import SessionLocal
 from .models import AppSetting, Role, User
 from .permissions import ALL_PERMISSIONS, BUILTIN_ROLES
 
-log = logging.getLogger("finance_tracker")
+log = logging.getLogger("spendable")
 
 SETUP_TOKEN_KEY = "setup_token_hash"
 

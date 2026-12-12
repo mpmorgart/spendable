@@ -16,7 +16,7 @@ from .charts import allocation_items
 from .config import get_settings
 from .models import User
 
-log = logging.getLogger("finance_tracker.email")
+log = logging.getLogger("spendable.email")
 
 _env = Environment(
     loader=FileSystemLoader(str(__import__("pathlib").Path(__file__).parent / "templates" / "email")),

@@ -1,4 +1,4 @@
-/* Finance Tracker: Apple-style interface. Light and dark follow the system setting. */
+/* Spendable: Apple-style interface. Light and dark follow the system setting. */
 
 :root {
   color-scheme: light dark;
@@ -49,7 +49,7 @@
   :root {
     --bg: #0c1113;
     --elev: #141b1e;
-    --elev2: #1b2427;
+    --elev2: #2a363b;
     --label: #f1f5f9;
     --label2: #94a3b8;
     --label3: rgba(148, 163, 184, .45);
@@ -114,7 +114,8 @@ body.has-chrome { display: grid; grid-template-columns: var(--sidebar-w) minmax(
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; color: var(--label); font-weight: 650; font-size: 16px; }
 .brand:hover { text-decoration: none; }
-.brand .ic { width: 28px; height: 28px; padding: 5px; border-radius: 8px; color: #fff; background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); stroke-width: 2; }
+.brand-mark { width: 28px; height: 28px; border-radius: 8px; flex: none; background: linear-gradient(135deg, #047864, #0369a1); display: grid; place-items: center; }
+.brand-mark img, .app-icon img { width: 100%; height: 100%; display: block; }
 .nav-label { font-size: 12px; font-weight: 600; color: var(--label2); padding: 18px 10px 6px; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .nav-item {
@@ -455,8 +456,7 @@ main.auth { width: 100%; padding: 32px 16px; display: grid; place-items: center;
 .auth-card .muted { margin-bottom: 22px; font-size: 14px; }
 .auth-card .form { width: 100%; text-align: left; }
 .app-icon { width: 76px; height: 76px; border-radius: 18px; display: grid; place-items: center; color: #fff;
-  background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); box-shadow: 0 10px 30px color-mix(in srgb, var(--hero-a) 35%, transparent); }
-.app-icon .ic { width: 42px; height: 42px; stroke-width: 1.9; }
+  background: linear-gradient(135deg, #047864, #0369a1); box-shadow: 0 10px 30px rgba(4, 120, 100, .3); overflow: hidden; }
 .app-icon.small { width: 56px; height: 56px; border-radius: 14px; }
 .app-icon.small .ic { width: 30px; height: 30px; }
 
@@ -703,7 +703,7 @@ button.link.danger { color: var(--red-text); }
 .col { position: relative; display: flex; flex-direction: column; align-items: stretch; outline: none; cursor: default; }
 .col-track { flex: 1; display: flex; align-items: flex-end; justify-content: center; border-radius: 6px; }
 .col:hover .col-track, .col:focus-visible .col-track, .col.tip-on .col-track { background: var(--fill2); }
-.bar { display: block; width: min(70%, 34px); min-height: 0; background: var(--accent); border-radius: 4px 4px 0 0;
+.col-track .bar { display: block; width: min(70%, 34px); min-height: 0; background: var(--accent); border-radius: 4px 4px 0 0;
   transition: height .8s cubic-bezier(.2, .8, .2, 1); }
 .col.current .bar { background: repeating-linear-gradient(135deg, var(--accent) 0 4px,
   color-mix(in srgb, var(--accent) 55%, var(--elev)) 4px 7px); }
@@ -757,7 +757,7 @@ button.link.danger { color: var(--red-text); }
 .sync-pill { margin-left: auto; margin-right: 28px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px;
   background: var(--warn-bg); color: var(--orange-text); }
 .offline-page { max-width: 460px; margin: 60px auto; text-align: center; }
-.offline-page .ic { width: 44px; height: 44px; color: var(--accent); }
+.offline-page .app-icon { margin: 0 auto 16px; }
 .cell-value { color: var(--label2); text-align: right; }
 [hidden] { display: none !important; }
 .push-cell > span:first-child { white-space: nowrap; flex-shrink: 0; margin-right: 12px; }

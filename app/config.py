@@ -8,9 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FT_", env_file=None, extra="ignore")
 
-    app_name: str = "Finance Tracker"
+    app_name: str = "Spendable"
     base_url: str = "http://localhost:8000"
-    database_url: str = "postgresql+psycopg://financetracker:financetracker@db:5432/financetracker"
+    database_url: str = "postgresql+psycopg://spendable:spendable@db:5432/spendable"
 
     # Base64-encoded 32-byte master key. Generate with: python -m app.cli genkey
     encryption_key: str = Field(default="", repr=False)

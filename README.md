@@ -1,4 +1,8 @@
-# Finance Tracker
+<p align="center"><img src="docs/brand/spendable-icon.svg" alt="" width="96"></p>
+
+# Spendable
+
+**How much can I safely spend right now?** Spendable answers that every day.
 
 A self-hosted personal finance tracker you run with Docker on your own server.
 Enter your paychecks, bills and debts. It splits each paycheck into a budget,
@@ -91,8 +95,8 @@ still spend.
 Requirements: Docker with the Compose plugin, and a domain with HTTPS (a reverse proxy such as Caddy, Traefik or nginx).
 
 ```bash
-git clone https://github.com/<you>/finance-tracker.git
-cd finance-tracker
+git clone https://github.com/<you>/spendable.git
+cd spendable
 cp .env.example .env
 ```
 
@@ -160,7 +164,7 @@ Set these in `.env`, then use **System → Send a test email** (or **Account →
 | `FT_SMTP_PORT` | `587` (STARTTLS) or `465` (SSL) |
 | `FT_SMTP_SECURITY` | `starttls`, `ssl` or `none` |
 | `FT_SMTP_USERNAME` / `FT_SMTP_PASSWORD` | your SMTP login |
-| `FT_SMTP_FROM` | `Finance Tracker <budget@example.com>` |
+| `FT_SMTP_FROM` | `Spendable <budget@example.com>` |
 
 The `scheduler` container checks every 5 minutes. It sends each opted-in user's emails (daily, weekly, monthly or alerts) once their chosen hour arrives in their time zone. Each kind is marked as sent only after a successful send, so restarts and SMTP outages never skip or duplicate one.
 
@@ -179,7 +183,7 @@ Nothing to configure. The server's VAPID key is created on first use and stored 
 **Backups**: back up the database *and* keep your `.env` (with the key) somewhere safe and separate:
 
 ```bash
-docker compose exec -T db pg_dump -U financetracker financetracker | gzip > backup-$(date +%F).sql.gz
+docker compose exec -T db pg_dump -U spendable spendable | gzip > backup-$(date +%F).sql.gz
 ```
 
 **Updates**:
@@ -206,10 +210,10 @@ docker compose exec app python -m app.cli send-test you@example.com    # SMTP ch
 
 ### Using the prebuilt image
 
-On every push to `main`, GitHub Actions runs the tests and publishes an image to `ghcr.io/<you>/finance-tracker`. To use it instead of building on the server, set in `.env`:
+On every push to `main`, GitHub Actions runs the tests and publishes an image to `ghcr.io/<you>/spendable`. To use it instead of building on the server, set in `.env`:
 
 ```
-FT_IMAGE=ghcr.io/<you>/finance-tracker:latest
+FT_IMAGE=ghcr.io/<you>/spendable:latest
 ```
 
 then run `docker compose pull && docker compose up -d`. If the repository is private, run `docker login ghcr.io` first with a token that has `read:packages`.
@@ -264,6 +268,21 @@ app/
                   and sw.js (service worker: offline pages and notifications)
 tests/            pytest suite
 ```
+
+## Brand
+
+The logo and app icons are in `docs/brand/`: the 1024×1024 app icon, the full-color SVG, and the symbol on its own in white and in jade. Colors:
+
+| Role | Light | Dark |
+|---|---|---|
+| Brand jade (links, icons, active tab) | `#047864` | `#34D399` |
+| Primary buttons (white text) | `#047864` | `#047864` |
+| Main card gradient | `#047864` → `#0369A1` | `#065F46` → `#075985` |
+| Good / under budget | `#0E7490` | `#22D3EE` |
+| Warning | `#B45309` | `#FBBF24` |
+| Over budget / overdue | `#BE123C` | `#FB7185` |
+
+Chart colors and the rest of the palette are defined at the top of `app/static/style.css`. Never use purple or violet.
 
 ## Known limitations
 

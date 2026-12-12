@@ -22,7 +22,7 @@ from .emailer import send_recap, send_summary, smtp_configured
 from .models import User
 from .startup import init_db
 
-log = logging.getLogger("finance_tracker.scheduler")
+log = logging.getLogger("spendable.scheduler")
 
 
 def run_once(now_utc: dt.datetime | None = None) -> int:

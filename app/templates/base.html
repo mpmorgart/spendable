@@ -27,7 +27,7 @@
 <body class="{% if user %}has-chrome{% else %}bare{% endif %}" {% if ledger %}data-live{% endif %}>
 {% if user %}
 <aside class="sidebar" aria-label="Main">
-  <a class="brand" href="/">{{ ui.icon('wallet') }}<span>{{ app_name() }}</span></a>
+  <a class="brand" href="/"><span class="brand-mark"><img src="/static/icons/mark.svg" alt=""></span><span>{{ app_name() }}</span></a>
   {% if user.can('finance.read') %}
   <nav class="nav-group">
     {{ nav('/', 'summary', 'Summary') }}
