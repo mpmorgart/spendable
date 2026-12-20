@@ -1,0 +1,37 @@
+{# Business section macros: brand mark, page header with switcher and tabs. #}
+{% import "_ui.html" as ui %}
+
+{% macro mark(b, cls='') -%}
+<span class="biz-mark brand-{{ b.id }} {{ cls }}{% if b.logo_type %} has-logo{% endif %}" aria-hidden="true">
+  {%- if b.logo_type %}<img src="/business/{{ b.id }}/logo?v={{ b.logo_version }}" alt="">{% else %}{{ b.initials }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro header(biz, acc, tab, others) -%}
+<header class="biz-head">
+  <div class="biz-top">
+    <a class="biz-back" href="/business">{{ ui.icon('back') }}<span>Businesses</span></a>
+    {% if others %}
+    <details class="biz-switch">
+      <summary>Switch{{ ui.icon('chevron', 'chev') }}</summary>
+      <div class="biz-menu" role="menu">
+        {% for o in others %}<a role="menuitem" href="/business/{{ o.id }}">{{ mark(o, 'sm') }}<span>{{ o.name }}</span></a>{% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  <div class="biz-id">
+    {{ mark(biz, 'lg') }}
+    <div>
+      <h1>{{ biz.name }}</h1>
+      <p class="lede">{% if not acc.is_owner %}Shared by {{ acc.owner.display_name }}{% if not acc.can_write %} · view only{% endif %}{% elif not biz.active %}Archived{% else %}Your business{% endif %}</p>
+    </div>
+  </div>
+  <nav class="biz-tabs" aria-label="{{ biz.name }}">
+    {% for key, href, label in [('overview', '', 'Overview'), ('income', '/income', 'Income'), ('expenses', '/expenses', 'Expenses'), ('tax', '/tax', 'Taxes')] %}
+    <a href="/business/{{ biz.id }}{{ href }}" class="{% if tab == key %}on{% endif %}" {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    {% if acc.is_owner and acc.can_write %}<a href="/business/{{ biz.id }}/settings" class="{% if tab == 'settings' %}on{% endif %}" {% if tab == 'settings' %}aria-current="page"{% endif %}>Settings</a>{% endif %}
+  </nav>
+</header>
+{%- endmacro %}

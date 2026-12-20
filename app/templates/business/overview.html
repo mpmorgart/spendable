@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bz %}
+{% block title %}{{ biz.name }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{{ bz.header(biz, acc, tab, others) }}
+
+{% if personal_count %}
+<div class="callout">
+  {{ ui.icon('briefcase') }}
+  <div><strong>{{ personal_count }} business expense{{ '' if personal_count == 1 else 's' }} {{ 'is' if personal_count == 1 else 'are' }} still in your personal expenses.</strong>
+    <p class="card-sub">Move {{ 'it' if personal_count == 1 else 'them' }} into {{ biz.name }} so {{ 'it counts' if personal_count == 1 else 'they count' }} here instead. You'll see the list first. <a href="/business/{{ biz.id }}/import">Review and move</a></p></div>
+</div>
+{% endif %}
+
+<section class="hero biz-hero" id="biz-hero" data-live-region>
+  <p class="hero-label">Profit in {{ today.strftime('%B') }}</p>
+  <p class="hero-value" data-money="{{ s.month_profit }}">{{ s.month_profit | money }}</p>
+  <div class="hero-split">
+    <div><span>Income</span><strong>{{ s.month_income | money }}</strong></div>
+    <div><span>Expenses</span><strong>{{ s.month_expense | money }}</strong></div>
+  </div>
+  {% if acc.can_write %}
+  <div class="hero-actions">
+    <a class="btn hero-btn" href="/business/{{ biz.id }}/entries/new?kind=income" data-sheet>{{ ui.icon('plus') }}<span>Income</span></a>
+    <a class="btn hero-btn" href="/business/{{ biz.id }}/entries/new?kind=expense" data-sheet>{{ ui.icon('plus') }}<span>Expense</span></a>
+  </div>
+  {% endif %}
+</section>
+
+<div class="biz-kpis" id="biz-kpis" data-live-region>
+  <div class="card kpi"><span class="stat-lbl">{{ today.year }} income</span><span class="stat-val">{{ s.ytd_income | money }}</span></div>
+  <div class="card kpi"><span class="stat-lbl">{{ today.year }} expenses</span><span class="stat-val">{{ s.ytd_expense | money }}</span></div>
+  <div class="card kpi"><span class="stat-lbl">{{ today.year }} profit</span><span class="stat-val {% if s.ytd_profit < 0 %}neg{% endif %}">{{ s.ytd_profit | money }}</span>{% if s.margin is not none %}<span class="stat-sub">{{ s.margin }}% of income</span>{% endif %}</div>
+  <a class="card kpi" href="/business/{{ biz.id }}/draws"><span class="stat-lbl">Paid to you</span><span class="stat-val">{{ s.ytd_draws | money }}</span><span class="stat-sub">Owner draws in {{ today.year }}</span></a>
+</div>
+
+{% if s.pending %}
+<section class="card" id="biz-pending" data-live-region>
+  <div class="card-head"><div><h2>Waiting to be paid</h2><p class="card-sub">{{ s.pending | length }} invoice{{ '' if s.pending | length == 1 else 's' }} · {{ s.pending_total | money }}</p></div>
+    <a class="link" href="/business/{{ biz.id }}/income">All income</a></div>
+  <div class="list flush">
+    {% for e in s.pending[:5] %}
+    <div class="row"><span class="row-main"><span class="row-title">{{ e.description }}</span><span class="row-sub">{{ e.party or 'No client' }} · sent {{ e.date.strftime('%b %-d') }}{% if (today - e.date).days > 30 %} · <span class="neg">{{ (today - e.date).days }} days</span>{% endif %}</span></span>
+      <span class="row-amt">{{ e.amount | money }}</span>
+      {% if acc.can_write %}<form method="post" action="/business/{{ biz.id }}/entries/{{ e.id }}/paid"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn small">Paid</button></form>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card" id="biz-months" data-live-region>
+  <div class="card-head"><div><h2>Income and expenses</h2><p class="card-sub">Last 12 months</p></div>
+    <ul class="legend inline" aria-hidden="true"><li><span class="sw c-c1"></span>Income</li><li><span class="sw c-c2"></span>Expenses</li></ul></div>
+  <div class="cols pair" role="img" aria-label="Income and expenses for each of the last 12 months">
+    {% for m in s.months %}
+    <div class="col {% if m.current %}current{% endif %}" tabindex="0"
+         data-tip="{{ m.start.strftime('%B %Y') }}: {{ m.income | money }} in, {{ m.expense | money }} out, {{ m.profit | money }} profit{% if m.current %} so far{% endif %}">
+      <span class="col-track"><span class="bar inc h-{{ m.h_income }}"></span><span class="bar exp h-{{ m.h_expense }}"></span></span>
+      <span class="col-lbl">{{ m.label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <details class="table-view"><summary>Show as table</summary>
+    <table><thead><tr><th>Month</th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Profit</th></tr></thead><tbody>
+    {% for m in s.months | reverse %}<tr><td>{{ m.start.strftime('%B %Y') }}</td><td class="num">{{ m.income | money }}</td><td class="num">{{ m.expense | money }}</td><td class="num">{{ m.profit | money }}</td></tr>{% endfor %}
+    </tbody></table></details>
+</section>
+
+<div class="split">
+  <section class="card chart-card" id="biz-lines" data-live-region>
+    <h2>Where the money went</h2>
+    <p class="card-sub">{{ today.year }} expenses by Schedule C line</p>
+    {{ ui.donut(donut, 'chart-biz-lines', 'No expenses this year yet.') }}
+  </section>
+  <section class="card" id="biz-clients" data-live-region>
+    <h2>Top clients</h2>
+    <p class="card-sub">Paid in {{ today.year }}</p>
+    <div class="list flush">
+      {% for name, total in s.clients %}
+      <div class="row"><span class="row-main"><span class="row-title">{{ name }}</span>{% if s.ytd_income > 0 %}<span class="row-sub">{{ (total / s.ytd_income * 100) | round | int }}% of income</span>{% endif %}</span><span class="row-amt">{{ total | money }}</span></div>
+      {% else %}<p class="empty">No income this year yet.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<h2 class="section-title">Recent</h2>
+<div class="list" id="biz-recent" data-live-region>
+  {% for e, when in recent %}
+  {% set href = '/business/' ~ biz.id ~ '/entries/' ~ e.id ~ '/edit' %}
+  {{ ui.row(href if acc.can_write else '/business/' ~ biz.id ~ ('/income' if e.kind == 'income' else '/expenses' if e.kind == 'expense' else '/draws'),
+            {'title': e.description, 'subtitle': kinds[e.kind] ~ (' · ' ~ e.party if e.party else '') ~ ' · ' ~ when,
+             'amount': e.amount if e.kind == 'income' else -e.amount, 'refund': e.kind == 'income'}, acc.can_write) }}
+  {% else %}
+  <div class="empty-state small"><p>Nothing recorded yet. Add the first payment you received or something you bought for the business.</p></div>
+  {% endfor %}
+</div>
+{% if acc.can_write %}<p class="center"><a class="link" href="/business/{{ biz.id }}/entries/new?kind=draw" data-sheet>Record an owner draw</a></p>{% endif %}
+{% endblock %}

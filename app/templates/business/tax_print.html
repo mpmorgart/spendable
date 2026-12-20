@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Schedule C {{ year }}{% if reports | length == 1 %} · {{ reports[0][0].name }}{% endif %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="print-doc">
+<main>
+  <div class="print-bar no-print">
+    <a class="btn" href="{{ back }}">{{ '←' }} Back</a>
+    <button type="button" class="btn primary" data-print>Print or save as PDF</button>
+  </div>
+  {% for b, r in reports %}
+  <section class="print-biz">
+  <header class="print-head">
+    {% if b.logo_type %}<img class="print-logo" src="/business/{{ b.id }}/logo?v={{ b.logo_version }}" alt="">{% endif %}
+    <div>
+      <h1>{{ b.name }} · {{ r.year }}</h1>
+      <p>Schedule C (Form 1040) summary · {{ owner.display_name }} · prepared {{ today.strftime('%B %-d, %Y') }}{% if r.year == today.year %} · year to date{% endif %}</p>
+    </div>
+  </header>
+
+  <h2>Part I: Income</h2>
+  <table>
+    <tbody>
+      <tr><td>1</td><td>Gross receipts or sales</td><td class="num">{{ r.income_count }}</td><td class="num">{{ r.income | money }}</td></tr>
+      {% if r.cogs %}<tr><td>4</td><td>Cost of goods sold (purchases, before inventory changes)</td><td class="num">{{ r.cogs.count }}</td><td class="num">{{ r.cogs.gross | money }}</td></tr>{% endif %}
+    </tbody>
+    <tfoot><tr><td>7</td><td>Gross income</td><td></td><td class="num">{{ r.gross_profit | money }}</td></tr></tfoot>
+  </table>
+
+  <h2>Part II: Expenses</h2>
+  <table>
+    <thead><tr><th>Line</th><th>Expense</th><th class="num">Items</th><th class="num">Paid</th><th class="num">Deductible</th></tr></thead>
+    <tbody>
+    {% for t in r.expense_lines %}
+      <tr><td>{{ t.line.number }}</td><td>{{ t.line.name }}</td><td class="num">{{ t.count }}</td><td class="num">{{ t.gross | money }}</td><td class="num">{{ t.deductible | money }}</td></tr>
+    {% else %}
+      <tr><td colspan="5">No expenses recorded.</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td>28</td><td>Total expenses</td><td></td><td></td><td class="num">{{ r.deductible | money }}</td></tr>
+      <tr><td>31</td><td>Net profit or (loss), before home office</td><td></td><td></td><td class="num">{{ r.net_profit | money }}</td></tr>
+    </tfoot>
+  </table>
+
+  {% if r.items %}
+  <h2>Itemized expenses</h2>
+  <table class="items">
+    <thead><tr><th>Date</th><th>Description</th><th>Vendor</th><th>Line</th><th class="num">Amount</th><th class="num">Deductible</th><th>Receipt</th></tr></thead>
+    <tbody>
+    {% for i in r.items %}
+      <tr><td>{{ i.date.strftime('%b %-d') }}</td><td>{{ i.description }}</td><td>{{ i.category }}</td><td>{{ i.line.number }}</td>
+        <td class="num">{{ i.amount | money }}</td><td class="num">{{ i.deductible | money }}</td>
+        <td>{{ 'Yes' if i.receipts else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  </section>
+  {% else %}
+  <p>No businesses to report for {{ year }}.</p>
+  {% endfor %}
+  <p class="fine">Cash basis: income counts when paid and expenses when paid. Business meals counted at 50%. Each business files its own Schedule C. Prepared from your own records in Spendable; this is a bookkeeping aid, not tax advice.</p>
+</main>
+<script src="/static/print.js" defer></script>
+</body>
+</html>

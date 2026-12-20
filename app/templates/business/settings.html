@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bz %}
+{% block title %}{{ biz.name ~ ' settings' if biz else 'New business' }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}<script src="/static/business.js" defer></script>{% endblock %}
+{% block bodyclass %}{% if biz %}biz-theme{% endif %}{% endblock %}
+{% block content %}
+{% if biz %}{{ bz.header(biz, acc, tab, others) }}{% else %}
+<div class="page-head"><div><a class="biz-back" href="/business">{{ ui.icon('back') }}<span>Businesses</span></a><h1>New business</h1>
+  <p class="lede">Its income and expenses stay separate from your personal budget.</p></div></div>
+{% endif %}
+
+<form method="post" action="{{ '/business/' ~ biz.id ~ '/settings' if biz else '/business/new' }}" enctype="multipart/form-data" class="form biz-settings">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <h2 class="section-title">Name</h2>
+  <div class="group">
+    <label class="cell"><span class="cell-label">Business name</span><input type="text" name="name" value="{{ values.name or '' }}" maxlength="80" required placeholder="Morgart Photography" autocomplete="organization"></label>
+    <label class="cell"><span class="cell-label">Short name</span><input type="text" name="short_name" value="{{ values.short_name or '' }}" maxlength="24" placeholder="Optional" autocomplete="off"></label>
+  </div>
+  <p class="cell-help">The short name is used where space is tight and for the initials badge when there's no logo.</p>
+
+  <h2 class="section-title">Brand</h2>
+  {% set current = (values.color or '') | lower %}
+  {% set is_preset = current in presets %}
+  <div class="group">
+    <div class="cell stacked"><span class="cell-label">Color</span>
+      <div class="swatches" role="radiogroup" aria-label="Brand color">
+        {% for hex, label in presets.items() %}
+        <label class="swatch" title="{{ label }}"><input type="radio" name="color" value="{{ hex }}" {% if hex == current %}checked{% endif %}><span class="preset-{{ hex[1:] }}"></span><span class="sr-only">{{ label }}</span></label>
+        {% endfor %}
+        <label class="swatch custom" title="Custom color"><input type="radio" name="color" value="custom" {% if not is_preset %}checked{% endif %}><span>{{ ui.icon('plus') }}</span><span class="sr-only">Custom color</span></label>
+      </div>
+      <label class="custom-color"><span>Custom</span><input type="color" name="color_custom" value="{{ current if not is_preset and current else '#047864' }}" data-custom-color></label>
+    </div>
+    <div class="cell stacked"><span class="cell-label">Logo</span>
+      <div class="logo-pick">
+        {% if biz %}{{ bz.mark(biz, 'xl') }}{% endif %}
+        <input type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+      </div>
+      {% if biz and biz.logo_type %}<label class="inline-check"><input type="checkbox" name="remove_logo"> Remove the current logo</label>{% endif %}
+    </div>
+  </div>
+  <p class="cell-help">PNG, JPEG or WebP, up to 2 MB, stored encrypted. A square image works best; others are cropped to fit. The color themes this business's pages: buttons, links and its profit card. Text on buttons switches between white and dark so it stays readable. Status and chart colors don't change.</p>
+
+  <div class="brand-preview" id="brand-preview" aria-hidden="true">
+    <span class="bp-bar"></span>
+    <span class="bp-btn">Add income</span>
+    <span class="bp-link">View all</span>
+  </div>
+
+  {% if biz %}
+  <div class="group">
+    <label class="cell switch-cell"><span>Archived</span><input type="checkbox" class="switch" name="archived" role="switch" {% if not biz.active %}checked{% endif %}></label>
+  </div>
+  <p class="cell-help">An archived business is hidden from your list and totals. Its records stay for past tax years.</p>
+  {% endif %}
+
+  <button type="submit" class="btn primary wide">{{ 'Save' if biz else 'Add business' }}</button>
+</form>
+
+{% if biz %}
+<h2 class="section-title">Who can see {{ biz.label }}</h2>
+<div class="list">
+  {% for s in shares %}
+  <div class="row"><span class="avatar">{{ s.grantee.display_name[:1] | upper }}</span>
+    <span class="row-main"><span class="row-title">{{ s.grantee.display_name }}</span><span class="row-sub">{{ 'Can view and edit' if s.level == 'edit' else 'Can view' }}</span></span>
+    <form method="post" action="/business/{{ biz.id }}/shares/{{ s.id }}/revoke" data-confirm="Remove {{ s.grantee.display_name }}'s access to {{ biz.name }}?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="link danger">Remove</button></form>
+  </div>
+  {% else %}
+  <p class="empty">Only you. Sharing your personal finances doesn't include your businesses.</p>
+  {% endfor %}
+</div>
+{% if can_share %}
+<form method="post" action="/business/{{ biz.id }}/shares" class="form share-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="group">
+    <label class="cell"><span class="cell-label">Email</span><input type="email" name="email" required placeholder="bookkeeper@example.com" autocomplete="off"></label>
+    <div class="cell"><span class="cell-label">Access</span>
+      <div class="segmented" role="radiogroup" aria-label="Access">
+        <label><input type="radio" name="level" value="view" checked><span>View</span></label>
+        <label><input type="radio" name="level" value="edit"><span>Edit</span></label>
+      </div></div>
+  </div>
+  <p class="cell-help">They must already have an account here. They'll see only this business.</p>
+  <button type="submit" class="btn wide">Share {{ biz.label }}</button>
+</form>
+{% endif %}
+
+<h2 class="section-title">Delete</h2>
+<form method="post" action="/business/{{ biz.id }}/delete" class="form" data-confirm="Delete {{ biz.name }} and every record in it? This can't be undone.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="group"><label class="cell"><span class="cell-label">Type the name</span><input type="text" name="confirm_name" placeholder="{{ biz.name }}" autocomplete="off" required></label></div>
+  <p class="cell-help">Deletes all of this business's income, expenses and receipts. To keep them for taxes, archive it instead.</p>
+  <button type="submit" class="btn wide danger-tint">Delete {{ biz.name }}</button>
+</form>
+{% endif %}
+{% endblock %}

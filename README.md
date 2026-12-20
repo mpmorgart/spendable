@@ -34,7 +34,16 @@ still spend.
 - **Trends**: spending by month over the last year, category changes against your usual month, and plain-English insights.
 - **Net worth**: list what you own and owe (cash, investments, property, loans, cards). A history chart is recorded automatically.
 
-**Business and taxes (sole proprietor / single-member LLC)**
+**Businesses**
+- Add as many businesses as you like. Each keeps its own books, separate from your personal budget and from each other.
+- Record **income** (paid, or waiting to be paid), **expenses** by Schedule C line, and **owner draws**, with receipts or attachments.
+- Each business has an overview: profit this month and year to date, invoices waiting to be paid, 12 months of income and expenses, where the money went and top clients.
+- **Custom branding:** a name, a logo and a brand color per business. The color themes that business's pages; button text switches between white and dark to stay readable, and status and chart colors never change.
+- **Per-business access:** share a business with another user to view or edit. Sharing your personal finances never includes your businesses.
+- One **Schedule C per business**, with gross receipts (line 1), expenses (line 28) and net profit (line 31). Print each one, or all of them at once, and download totals, every entry (CSV) and receipts (ZIP).
+- Business expenses already tagged in your personal expenses can be moved into a business, receipts included.
+
+**Business expenses on personal records and taxes (sole proprietor / single-member LLC)**
 - Tag any expense or bill with its **Schedule C** line: advertising, car, office, supplies, meals, utilities, cost of goods sold and more.
 - The **Taxes** page shows the deductible total for line 28 and totals by line. Business bill payments are included, meals are counted at 50%, and business expenses of $75 or more without a receipt are flagged.
 - Downloads:
@@ -289,5 +298,5 @@ Chart colors and the rest of the palette are defined at the top of `app/static/s
 - Because all values are encrypted, filtering and sorting happen in the app rather than in SQL. That is fine for personal and household use (thousands of records), but this is not built for millions of rows.
 - No bank import: all data is entered by hand.
 - Offline mode queues new expenses only. Other changes need a connection.
-- The tax report covers business expenses on Schedule C only. Mileage, home office, business income and quarterly estimates aren't tracked.
+- Schedule C summaries don't include mileage, home office, inventory changes or quarterly estimates. Owner draws aren't added to your personal budget automatically; add them as a paycheck that varies.
 - No 2FA recovery codes. An admin, or the `reset-2fa` command, restores access.
