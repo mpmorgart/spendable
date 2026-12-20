@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bz %}
+{% block title %}{{ title }} · {{ biz.label }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{{ bz.header(biz, acc, tab, others) }}
+
+<div class="page-head sub">
+  <div><h2 class="h1-sm">{{ title }}</h2>
+    <p class="lede">{% if kind == 'income' %}Payments from clients. Income counts on the day it was paid.{% elif kind == 'expense' %}What the business spent, by Schedule C line. Enter a negative amount for a refund.{% else %}Money you took out of the business for yourself. Draws aren't expenses and don't lower profit.{% endif %}</p></div>
+  {% if acc.can_write %}<div class="actions"><a class="btn primary" href="/business/{{ biz.id }}/entries/new?kind={{ kind }}" data-sheet>{{ ui.icon('plus') }}<span>Add {{ 'draw' if kind == 'draw' else kind }}</span></a></div>{% endif %}
+</div>
+
+{% if years | length > 1 %}
+<nav class="year-nav" aria-label="Year">
+  <div class="segmented small" role="group">
+    {% for y in years %}<a href="?year={{ y }}" class="{% if y == year %}on{% endif %}">{{ y }}</a>{% endfor %}
+  </div>
+</nav>
+{% endif %}
+
+{% if pending %}
+<section class="card" id="pending" data-live-region>
+  <div class="card-head"><div><h2>Waiting to be paid</h2><p class="card-sub">{{ pending | length }} · {{ pending_total | money }} · not counted as income until paid</p></div></div>
+  <div class="list flush">
+    {% for e, r in pending %}
+    <div class="row-wrap">
+      {{ ui.row('/business/' ~ biz.id ~ '/entries/' ~ e.id ~ '/edit' if acc.can_write else '#', r, acc.can_write) }}
+      {% if acc.can_write %}<form method="post" action="/business/{{ biz.id }}/entries/{{ e.id }}/paid" class="row-action"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn small">Mark paid</button></form>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="split">
+  {% if chart %}
+  <section class="card chart-card" id="entries-chart" data-live-region>
+    <h2>{{ 'By client' if kind == 'income' else 'By Schedule C line' }}</h2>
+    <p class="card-sub">{{ year }} · total {{ total | money }}</p>
+    {{ ui.donut(chart, 'chart-entries', 'Nothing in ' ~ year ~ ' yet.') }}
+  </section>
+  {% else %}
+  <section class="card" id="entries-chart" data-live-region>
+    <h2>{{ year }}</h2>
+    <p class="hero-label">Paid to you</p>
+    <p class="tax-value">{{ total | money }}</p>
+    <p class="card-sub">To spend it in your personal budget, add it on the Paychecks page as pay that varies.</p>
+  </section>
+  {% endif %}
+
+  <section class="list-col" id="entries-rows" data-live-region>
+    {% for label, items in groups %}
+    <h3 class="group-title">{{ label }}</h3>
+    <div class="list">
+      {% for e, r in items %}{{ ui.row('/business/' ~ biz.id ~ '/entries/' ~ e.id ~ '/edit' if acc.can_write else '#', r, acc.can_write) }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state small"><p>No {{ title | lower }} in {{ year }}.</p>
+      {% if acc.can_write %}<a class="btn" href="/business/{{ biz.id }}/entries/new?kind={{ kind }}" data-sheet>Add {{ 'draw' if kind == 'draw' else kind }}</a>{% endif %}</div>
+    {% endfor %}
+  </section>
+</div>
+{% if kind == 'expense' %}<p class="center"><a class="link" href="/business/{{ biz.id }}/draws">Owner draws</a></p>{% endif %}
+{% endblock %}

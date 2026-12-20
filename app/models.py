@@ -279,6 +279,94 @@ class Occurrence(Base):
     note: Mapped[str | None] = mapped_column(EncryptedString("occurrences.note"))
 
 
+class Business(Base):
+    """A business with its own books, kept apart from the owner's personal budget.
+
+    color is the brand color (#rrggbb) used to theme the business's pages; logo is
+    an optional PNG, JPEG or WebP image, encrypted like receipts."""
+
+    __tablename__ = "businesses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncryptedString("businesses.name"))
+    short_name: Mapped[str | None] = mapped_column(EncryptedString("businesses.short_name"))
+    color: Mapped[str] = mapped_column(EncryptedString("businesses.color"))
+    logo: Mapped[bytes | None] = mapped_column(EncryptedBlob("businesses.logo"), deferred=True)
+    logo_type: Mapped[str | None] = mapped_column(EncryptedString("businesses.logo_type"))
+    logo_version: Mapped[int] = mapped_column(Integer, default=0)  # changes the logo URL when it's replaced
+    active: Mapped[bool] = mapped_column(EncryptedBool("businesses.active"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+    @property
+    def initials(self) -> str:
+        words = [w for w in (self.short_name or self.name or "").split() if w[:1].isalnum()]
+        return ("".join(w[0] for w in words[:2]) or "?").upper()
+
+    @property
+    def label(self) -> str:
+        return self.short_name or self.name
+
+
+class BusinessShare(Base):
+    """Gives another user view or edit access to one business (separate from personal sharing)."""
+
+    __tablename__ = "business_shares"
+    __table_args__ = (UniqueConstraint("business_id", "grantee_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    grantee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    level: Mapped[str] = mapped_column(String(8))  # "view" | "edit"
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+    grantee: Mapped[User] = relationship(foreign_keys=[grantee_id])
+
+
+class BusinessEntry(Base):
+    """Money in or out of a business.
+
+    kind: "income" (a payment from a client; status "paid" or "pending", counted on
+    paid_on), "expense" (tax_line is its Schedule C line; negative = refund) or
+    "draw" (money the owner took out; not an expense)."""
+
+    __tablename__ = "business_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(EncryptedString("business_entries.kind"))
+    date: Mapped[dt.date] = mapped_column(EncryptedDate("business_entries.date"))
+    amount = mapped_column(EncryptedDecimal("business_entries.amount"))
+    description: Mapped[str] = mapped_column(EncryptedString("business_entries.description"))
+    party: Mapped[str | None] = mapped_column(EncryptedString("business_entries.party"))  # client or vendor
+    tax_line: Mapped[str | None] = mapped_column(EncryptedString("business_entries.tax_line"))
+    status: Mapped[str | None] = mapped_column(EncryptedString("business_entries.status"))
+    paid_on: Mapped[dt.date | None] = mapped_column(EncryptedDate("business_entries.paid_on"))
+    notes: Mapped[str | None] = mapped_column(EncryptedString("business_entries.notes"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+    @property
+    def pending(self) -> bool:
+        return self.kind == "income" and self.status == "pending"
+
+    @property
+    def cash_date(self) -> dt.date:
+        """The day the money actually moved (cash basis)."""
+        return (self.paid_on or self.date) if self.kind == "income" else self.date
+
+
+class BusinessReceipt(Base):
+    """A receipt attached to a business entry. The file itself is encrypted."""
+
+    __tablename__ = "business_receipts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("business_entries.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(EncryptedString("business_receipts.filename"))
+    content_type: Mapped[str] = mapped_column(EncryptedString("business_receipts.content_type"))
+    size: Mapped[int] = mapped_column(EncryptedInt("business_receipts.size"))
+    data: Mapped[bytes] = mapped_column(EncryptedBlob("business_receipts.data"), deferred=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)

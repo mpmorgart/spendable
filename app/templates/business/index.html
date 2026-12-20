@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bz %}
+{% block title %}Businesses{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Businesses</h1><p class="lede">Each business keeps its own books, separate from your personal budget.</p></div>
+  {% if can_create %}<div class="actions"><a class="btn primary" href="/business/new">{{ ui.icon('plus') }}<span>Add business</span></a></div>{% endif %}
+</div>
+
+{% if cards %}
+{% if cards | length > 1 %}
+<section class="card biz-total">
+  <p class="hero-label">All businesses · {{ today.strftime('%B') }}</p>
+  <div class="biz-stats">
+    <div><span class="stat-lbl">Income</span><span class="stat-val">{{ total.month_income | money }}</span></div>
+    <div><span class="stat-lbl">Expenses</span><span class="stat-val">{{ total.month_expense | money }}</span></div>
+    <div><span class="stat-lbl">Profit</span><span class="stat-val {% if total.month_profit < 0 %}neg{% endif %}">{{ total.month_profit | money }}</span></div>
+  </div>
+  <p class="card-sub">{{ today.year }} so far: {{ total.ytd_income | money }} in, {{ total.ytd_expense | money }} out, <strong>{{ total.ytd_profit | money }}</strong> profit{% if total.pending > 0 %} · {{ total.pending | money }} waiting to be paid{% endif %}</p>
+</section>
+{% endif %}
+
+<div class="biz-grid">
+  {% for c in cards %}
+  {% set b, s = c.b, c.s %}
+  <a class="biz-card brand-{{ b.id }}" href="/business/{{ b.id }}">
+    <span class="biz-strip"></span>
+    <span class="biz-card-head">{{ bz.mark(b) }}<span class="biz-card-name"><span class="row-title">{{ b.name }}</span>
+      <span class="row-sub">{% if c.share %}Shared by {{ c.owner }}{% if c.share.level == 'view' %} · view only{% endif %}{% else %}{{ s.count }} entr{{ 'y' if s.count == 1 else 'ies' }}{% endif %}</span></span>{{ ui.icon('chevron', 'chev') }}</span>
+    <span class="biz-card-stats">
+      <span><span class="stat-lbl">{{ today.strftime('%B') }} profit</span><span class="stat-val {% if s.month_profit < 0 %}neg{% endif %}">{{ s.month_profit | money }}</span></span>
+      <span><span class="stat-lbl">{{ today.year }} profit</span><span class="stat-val {% if s.ytd_profit < 0 %}neg{% endif %}">{{ s.ytd_profit | money }}</span></span>
+    </span>
+    {% if s.pending %}<span class="pill warn">{{ s.pending | length }} waiting · {{ s.pending_total | money }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+
+{% if owns_active %}
+<h2 class="section-title">Tax time</h2>
+<div class="list">
+  <a class="row" href="/business/tax/{{ today.year }}/print" target="_blank" rel="noopener"><span class="row-icon">{{ ui.icon('tax') }}</span><span class="row-main"><span class="row-title">Print every Schedule C for {{ today.year }}</span><span class="row-sub">One summary per business, ready to print or save as PDF</span></span>{{ ui.icon('chevron','chev') }}</a>
+  <a class="row" href="/business/tax/{{ today.year - 1 }}/print" target="_blank" rel="noopener"><span class="row-icon">{{ ui.icon('tax') }}</span><span class="row-main"><span class="row-title">Print every Schedule C for {{ today.year - 1 }}</span><span class="row-sub">Last year, for filing</span></span>{{ ui.icon('chevron','chev') }}</a>
+</div>
+{% endif %}
+{% else %}
+<div class="empty-state">
+  <span class="empty-icon">{{ ui.icon('briefcase') }}</span>
+  <h2>Track a business</h2>
+  <p>Record what each business earns and spends, see its profit, and get a Schedule C summary at tax time. Give each one its own name, logo and color.</p>
+  {% if can_create %}<a class="btn primary" href="/business/new">Add your first business</a>{% endif %}
+  {% if personal_count %}<p class="cell-help">You've marked {{ personal_count }} personal expense{{ '' if personal_count == 1 else 's' }} as business. After you add a business you can move them into it.</p>{% endif %}
+</div>
+{% endif %}
+
+{% if archived %}
+<h2 class="section-title">Archived</h2>
+<div class="list">
+  {% for b in archived %}
+  <a class="row muted" href="/business/{{ b.id }}">{{ bz.mark(b, 'sm') }}<span class="row-main"><span class="row-title">{{ b.name }}</span><span class="row-sub">Archived · still in tax reports for the years it has records</span></span>{{ ui.icon('chevron','chev') }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ 'Edit' if entry else 'New' }} {{ kind_label | lower }} · {{ biz.label }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{% set base = '/business/' ~ biz.id %}
+<div class="sheet-content">
+  <form method="post" action="{{ base }}/entries/{{ (entry.id ~ '/edit') if entry else 'new' }}" class="form" enctype="multipart/form-data">
+    <div class="sheet-bar">
+      <a class="sheet-cancel" href="{{ base }}/{{ back }}" data-close>Cancel</a>
+      <h1 class="sheet-title">{{ 'Edit' if entry else 'New' }} {{ kind_label | lower }}</h1>
+      <button type="submit" class="sheet-done">{{ 'Save' if entry else 'Add' }}</button>
+    </div>
+    <p class="sheet-biz">{{ biz.name }}</p>
+    {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    {% set v = values %}
+    {% set d = v.get('date') %}
+    <div class="group">
+      <label class="cell"><span class="cell-label">Amount</span><input type="text" inputmode="decimal" name="amount" value="{{ v.get('amount') if v.get('amount') is not none else '' }}" placeholder="0.00" required autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">Description</span><input type="text" name="description" value="{{ v.get('description') or '' }}" maxlength="120" required placeholder="{{ 'Wedding shoot, invoice #104' if kind == 'income' else 'Camera lens' if kind == 'expense' else 'Owner draw' }}" autocomplete="off"></label>
+      {% if kind != 'draw' %}
+      <label class="cell"><span class="cell-label">{{ 'Client' if kind == 'income' else 'Vendor' }}</span><input type="text" name="party" value="{{ v.get('party') or '' }}" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      {% endif %}
+      <label class="cell"><span class="cell-label">{{ 'Invoice date' if kind == 'income' else 'Date' }}</span><input type="date" name="date" value="{{ d.isoformat() if d and d.isoformat is defined else (d or '') }}" required></label>
+      {% if kind == 'expense' %}
+      <label class="cell"><span class="cell-label">Tax line</span>
+        <select name="tax_line" required><option value="">Choose…</option>
+          {% for k, label in lines.items() %}<option value="{{ k }}" {% if k == v.get('tax_line') %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
+      {% if kind == 'income' %}
+      {% set st = v.get('status') or 'paid' %}
+      <div class="cell"><span class="cell-label">Status</span>
+        <div class="segmented" role="radiogroup" aria-label="Status">
+          <label><input type="radio" name="status" value="paid" {% if st == 'paid' %}checked{% endif %}><span>Paid</span></label>
+          <label><input type="radio" name="status" value="pending" {% if st == 'pending' %}checked{% endif %}><span>Waiting</span></label>
+        </div></div>
+      {% set po = v.get('paid_on') %}
+      <label class="cell"><span class="cell-label">Paid on</span><input type="date" name="paid_on" value="{{ po.isoformat() if po and po.isoformat is defined else (po or '') }}"></label>
+      {% endif %}
+    </div>
+    {% if kind == 'income' %}<p class="cell-help">Leave Paid on blank if it's the same as the invoice date. Waiting payments aren't counted as income until you mark them paid.</p>{% endif %}
+    {% if kind == 'expense' %}<p class="cell-help">The Schedule C line groups this expense in the tax summary. Meals count at 50%.</p>{% endif %}
+    <div class="group">
+      <label class="cell stacked"><span class="cell-label">Notes</span><textarea name="notes" maxlength="1000" rows="3" placeholder="Optional">{{ v.get('notes') or '' }}</textarea></label>
+    </div>
+    {% if kind != 'draw' %}
+    <div class="group">
+      {% set noun = 'receipt' if kind == 'expense' else 'attachment' %}
+      <label class="cell receipt-pick"><span class="cell-label">{{ ('Add another ' ~ noun) if files else noun | capitalize }}</span>
+        <input type="file" name="receipt" accept="image/*,application/pdf"></label>
+      <p class="cell-help">A photo or PDF, up to 10 MB. Stored encrypted.</p>
+    </div>
+    {% endif %}
+    <button type="submit" class="btn primary wide no-sheet">{{ 'Save' if entry else 'Add' }} {{ kind_label | lower }}</button>
+  </form>
+  {% if files %}
+  <div class="receipts">
+    {% for r in files %}
+    <figure class="receipt">
+      <a href="{{ base }}/receipts/{{ r.id }}" target="_blank" rel="noopener">
+        {% if r.content_type in ('image/jpeg', 'image/png', 'image/webp') %}<img src="{{ base }}/receipts/{{ r.id }}" alt="Receipt {{ r.filename }}" loading="lazy">
+        {% else %}<span class="receipt-file">{{ ui.icon('bill') }}<span>{{ r.content_type.split('/')[1] | upper }}</span></span>{% endif %}
+      </a>
+      <figcaption><span>{{ r.filename }}</span>
+        <form method="post" action="{{ base }}/receipts/{{ r.id }}/delete" data-confirm="Remove this file?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="link danger">Remove</button>
+        </form></figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if entry %}
+  <form method="post" action="{{ base }}/entries/{{ entry.id }}/delete" class="delete-form" data-confirm="Delete this {{ kind_label | lower }}? This can't be undone.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn wide danger-tint">Delete {{ kind_label | lower }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

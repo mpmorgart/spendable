@@ -60,6 +60,20 @@ class Report:
     deductible: Decimal = Decimal(0)
     missing_receipts: int = 0   # business expenses over $75 without a receipt
     years: list[int] = field(default_factory=list)
+    # Business books only: income received in the year (Schedule C line 1).
+    income: Decimal = Decimal(0)
+    income_count: int = 0
+    business: bool = False
+
+    @property
+    def gross_profit(self) -> Decimal:
+        """Line 5: gross receipts minus purchases (line 4 before inventory changes)."""
+        return self.income - (self.cogs.gross if self.cogs else Decimal(0))
+
+    @property
+    def net_profit(self) -> Decimal:
+        """Line 31 before the home-office deduction (line 30), which isn't tracked here."""
+        return self.gross_profit - self.deductible
 
     @property
     def cogs(self) -> LineTotal | None:
@@ -140,6 +154,8 @@ def _csv(rows: list[list]) -> bytes:
 
 def schedule_c_csv(r: Report) -> bytes:
     rows: list[list] = [["Schedule C line", "Description", "Items", "Amount paid", "Deductible amount"]]
+    if r.business:
+        rows.append(["1", "Gross receipts or sales", r.income_count, f"{r.income:.2f}", ""])
     for t in r.expense_lines:
         rows.append([t.line.number, t.line.name, t.count, f"{t.gross:.2f}", f"{t.deductible:.2f}"])
     rows.append(["28", "Total expenses", sum(t.count for t in r.expense_lines), "",
@@ -147,6 +163,23 @@ def schedule_c_csv(r: Report) -> bytes:
     if r.cogs:
         rows.append([r.cogs.line.number, r.cogs.line.name, r.cogs.count, f"{r.cogs.gross:.2f}",
                      f"{r.cogs.deductible:.2f}"])
+    if r.business:
+        rows.append(["31", "Net profit (before home office)", "", "", f"{r.net_profit:.2f}"])
+    return _csv(rows)
+
+
+def entries_csv(entries: Iterable, receipt_counts: dict[int, int] | None = None) -> bytes:
+    """Every entry in a business's books: income, expenses and owner draws."""
+    receipt_counts = receipt_counts or {}
+    kinds = {"income": "Income", "expense": "Expense", "draw": "Owner draw"}
+    rows: list[list] = [["Date", "Type", "Description", "Client or vendor", "Schedule C line", "Amount",
+                         "Status", "Paid on", "Notes", "Receipts"]]
+    for e in sorted(entries, key=lambda e: (e.date or dt.date.min, e.id)):
+        ln = tax.line(e.tax_line) if e.kind == "expense" else None
+        status = ("Waiting for payment" if e.status == "pending" else "Paid") if e.kind == "income" else ""
+        rows.append([e.date.isoformat() if e.date else "", kinds.get(e.kind, e.kind), safe(e.description),
+                     safe(e.party), ln.label if ln else "", f"{_money(e.amount):.2f}", status,
+                     e.paid_on.isoformat() if e.paid_on else "", safe(e.notes), receipt_counts.get(e.id, 0)])
     return _csv(rows)
 
 

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bz %}
+{% block title %}Taxes {{ r.year }} · {{ biz.label }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{{ bz.header(biz, acc, tab, others) }}
+{% set base = '/business/' ~ biz.id %}
+
+{% if r.years | length > 1 %}
+<nav class="year-nav" aria-label="Tax year">
+  <div class="segmented small" role="group">
+    {% for y in r.years[:5] %}<a href="{{ base }}/tax?year={{ y }}" class="{% if y == r.year %}on{% endif %}">{{ y }}</a>{% endfor %}
+  </div>
+</nav>
+{% endif %}
+
+<section class="card tax-hero">
+  <p class="hero-label">{{ r.year }} net profit{% if r.year == today.year %} so far{% endif %}</p>
+  <p class="tax-value {% if r.net_profit < 0 %}neg{% endif %}">{{ r.net_profit | money }}</p>
+  <p class="card-sub">Schedule C line 31, before any home-office deduction · {{ r.income | money }} income, {{ r.deductible | money }} deductible expenses{% if r.cogs %}, {{ r.cogs.gross | money }} cost of goods{% endif %}</p>
+</section>
+
+{% if r.missing_receipts %}
+<div class="callout warn">
+  {{ ui.icon('card') }}
+  <div><strong>{{ r.missing_receipts }} expense{{ '' if r.missing_receipts == 1 else 's' }} of $75 or more {{ 'has' if r.missing_receipts == 1 else 'have' }} no receipt.</strong>
+    <p class="card-sub">The IRS generally expects receipts for these. <a href="{{ base }}/expenses?year={{ r.year }}">Review expenses</a></p></div>
+</div>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><div><h2>Part I: Income</h2><p class="card-sub">Paid in {{ r.year }}</p></div></div>
+  <table class="tax-table">
+    <tbody>
+      <tr><td class="line-no">1</td><td>Gross receipts or sales<span class="row-sub">{{ r.income_count }} payment{{ '' if r.income_count == 1 else 's' }}</span></td><td class="num">{{ r.income | money }}</td></tr>
+      {% if r.cogs %}<tr><td class="line-no">4</td><td>Cost of goods sold<span class="row-sub">Purchases only; adjust for inventory on Part III</span></td><td class="num">{{ r.cogs.gross | money }}</td></tr>{% endif %}
+    </tbody>
+    <tfoot><tr><td class="line-no">7</td><td>Gross income</td><td class="num">{{ r.gross_profit | money }}</td></tr></tfoot>
+  </table>
+</section>
+
+<section class="card">
+  <div class="card-head"><div><h2>Part II: Expenses</h2><p class="card-sub">Paid in {{ r.year }}</p></div></div>
+  {% if r.expense_lines %}
+  <table class="tax-table">
+    <thead><tr><th>Line</th><th>Expense</th><th class="num">Deductible</th></tr></thead>
+    <tbody>
+    {% for t in r.expense_lines %}
+      <tr><td class="line-no">{{ t.line.number }}</td>
+        <td>{{ t.line.name }}<span class="row-sub">{{ t.count }} item{{ '' if t.count == 1 else 's' }}{% if t.line.deductible < 1 %} · {{ '%d' % (t.line.deductible * 100) }}% of {{ t.gross | money }}{% endif %}</span></td>
+        <td class="num">{{ t.deductible | money }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td class="line-no">28</td><td>Total expenses</td><td class="num">{{ r.deductible | money }}</td></tr>
+      <tr><td class="line-no">31</td><td>Net profit or (loss)</td><td class="num">{{ r.net_profit | money }}</td></tr>
+    </tfoot>
+  </table>
+  {% else %}<p class="empty">No expenses in {{ r.year }}.</p>{% endif %}
+</section>
+
+<h2 class="section-title">Download</h2>
+<div class="list">
+  <a class="row" href="{{ base }}/tax/{{ r.year }}/print" target="_blank" rel="noopener"><span class="row-icon">{{ ui.icon('tax') }}</span><span class="row-main"><span class="row-title">Printable summary</span><span class="row-sub">Schedule C totals and every item. Print or save as PDF.</span></span>{{ ui.icon('chevron','chev') }}</a>
+  <a class="row" href="{{ base }}/tax/{{ r.year }}/schedule-c.csv" download><span class="row-icon">{{ ui.icon('summary') }}</span><span class="row-main"><span class="row-title">Schedule C totals (CSV)</span><span class="row-sub">One row per line, for your tax software or preparer</span></span>{{ ui.icon('chevron','chev') }}</a>
+  <a class="row" href="{{ base }}/tax/{{ r.year }}/entries.csv" download><span class="row-icon">{{ ui.icon('card') }}</span><span class="row-main"><span class="row-title">Income and expenses (CSV)</span><span class="row-sub">Every entry for {{ r.year }}, plus invoices still waiting</span></span>{{ ui.icon('chevron','chev') }}</a>
+  <a class="row" href="{{ base }}/tax/{{ r.year }}/receipts.zip" download><span class="row-icon">{{ ui.icon('wallet') }}</span><span class="row-main"><span class="row-title">Receipts (ZIP)</span><span class="row-sub">Receipts for {{ r.year }} expenses, named by date and amount</span></span>{{ ui.icon('chevron','chev') }}</a>
+</div>
+<p class="cell-help">Cash basis: income counts when it was paid and expenses when you paid them. Business meals are counted at 50%. Each business files its own Schedule C. This is a bookkeeping aid, not tax advice; check the IRS Schedule C instructions or ask a tax professional. Downloads contain your financial data, so store them somewhere safe.</p>
+{% endblock %}

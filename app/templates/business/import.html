@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bz %}
+{% block title %}Move expenses · {{ biz.label }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{{ bz.header(biz, acc, tab, others) }}
+<div class="page-head sub"><div><h2 class="h1-sm">Move business expenses into {{ biz.name }}</h2>
+  <p class="lede">These personal expenses are marked as business. Moving them takes them out of your personal budget and adds them, with their receipts, to {{ biz.name }}. Untick any that belong to a different business.</p></div></div>
+
+{% if rows %}
+<form method="post" action="/business/{{ biz.id }}/import" data-confirm="Move the ticked expenses into {{ biz.name }}? They'll leave your personal expenses.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="list">
+    {% for t, line, when in rows %}
+    <label class="row check-pick"><input type="checkbox" name="txn" value="{{ t.id }}" checked>
+      <span class="row-main"><span class="row-title">{{ t.description }}</span><span class="row-sub">{{ when }} · {{ line.name if line else 'Business' }}{% if t.split_group %} · part of a split purchase{% endif %}</span></span>
+      <span class="row-amt">{{ t.amount | money }}</span></label>
+    {% endfor %}
+  </div>
+  <button type="submit" class="btn primary wide mt">Move to {{ biz.name }}</button>
+</form>
+<p class="cell-help">Business bills (like a phone bill marked as business) stay on your Bills page and in the personal Taxes page.</p>
+{% else %}
+<div class="empty-state small"><p>No business expenses left in your personal expenses.</p><a class="btn" href="/business/{{ biz.id }}">Back to {{ biz.label }}</a></div>
+{% endif %}
+{% endblock %}

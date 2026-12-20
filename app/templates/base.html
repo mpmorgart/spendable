@@ -22,9 +22,10 @@
   <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
   <title>{% block title %}{% endblock %}{% if self.title() %} · {% endif %}{{ app_name() }}</title>
   <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
   <script src="/static/app.js" defer></script>
 </head>
-<body class="{% if user %}has-chrome{% else %}bare{% endif %}" {% if ledger %}data-live{% endif %}>
+<body class="{% if user %}has-chrome{% else %}bare{% endif %} {% block bodyclass %}{% endblock %}" {% if ledger %}data-live{% endif %}>
 {% if user %}
 <aside class="sidebar" aria-label="Main">
   <a class="brand" href="/"><span class="brand-mark"><img src="/static/icons/mark.svg" alt=""></span><span>{{ app_name() }}</span></a>
@@ -41,6 +42,10 @@
     {{ nav('/trends', 'trends', 'Trends') }}
     {{ nav('/accounts', 'networth', 'Net Worth') }}
     {{ nav('/tax', 'tax', 'Taxes') }}
+  </nav>
+  <p class="nav-label">Business</p>
+  <nav class="nav-group">
+    {{ nav('/business', 'briefcase', 'Businesses') }}
   </nav>
   {% endif %}
   {% if user.can('users.read') or user.can('roles.manage') or user.can('audit.read') or user.can('system.manage') %}
