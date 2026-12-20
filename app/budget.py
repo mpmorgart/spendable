@@ -21,7 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import Bill, Category, Debt, Goal, Occurrence, Paycheck, Transaction
+from .models import Bill, Category, Debt, Goal, Occurrence, OtherIncome, Paycheck, Transaction
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -152,6 +152,7 @@ class LedgerData:
     transactions: list[Transaction]
     occurrences: list[Occurrence] = field(default_factory=list)
     goals: list[Goal] = field(default_factory=list)
+    other_income: list[OtherIncome] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self._periods: dict[tuple[dt.date, dt.date], Period] = {}
@@ -182,6 +183,7 @@ def load_ledger(db: Session, owner_id: int) -> LedgerData:
         transactions=all_(Transaction),
         occurrences=all_(Occurrence),
         goals=all_(Goal),
+        other_income=all_(OtherIncome),
     )
 
 
@@ -195,7 +197,7 @@ class LineItem:
     amount: Decimal
     ref_id: int | None = None
     note: str = ""
-    kind: str = ""          # income | bill | debt
+    kind: str = ""          # income | other (one-off income) | bill | debt
     done: bool = False      # paid (bills, debts) or received (income)
     scheduled: Decimal = ZERO
     estimated: bool = False  # variable pay not logged yet
@@ -366,6 +368,11 @@ def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date)
             period.income.append(LineItem(p.name, d, amount, p.id, kind="income", done=rec is not None,
                                           scheduled=expected, estimated=bool(getattr(p, "variable", False)) and rec is None))
             paycheck_count += 1
+
+    for x in data.other_income:
+        if start <= x.date <= end:
+            period.income.append(LineItem(x.description, x.date, money(x.amount), x.id, kind="other", done=True,
+                                          scheduled=money(x.amount)))
 
     for b in data.bills:
         if not b.active:
@@ -551,7 +558,7 @@ def goal_statuses(data: LedgerData, today: dt.date) -> list[GoalStatus]:
             line = next((x for x in current.categories if x.id == cat.id), None)
             if line is not None and since <= current.start:
                 st.from_envelope += line.allocated - line.spent
-                paydays = max(len(current.income), 1)
+                paydays = max(sum(1 for i in current.income if i.kind == "income"), 1)
                 st.per_pay = money(line.allocated / paydays)
         for c in data.categories:
             if sweep_goal(data, c) is g:

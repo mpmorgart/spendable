@@ -13,7 +13,22 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import get_settings
 from .db import SessionLocal
-from .routers import account, admin, auth, business, finance, goals, live, occurrences, push, receipts, tax, trends
+from .routers import (
+    account,
+    admin,
+    auth,
+    bulk,
+    business,
+    finance,
+    goals,
+    live,
+    occurrences,
+    push,
+    receipts,
+    recurring,
+    tax,
+    trends,
+)
 from .security import LoginRequired, PasswordChangeRequired, TwoFactorSetupRequired
 from .startup import init_db
 from .web import render
@@ -41,6 +56,8 @@ app.include_router(trends.router)
 app.include_router(push.router)
 app.include_router(tax.router)
 app.include_router(business.router)
+app.include_router(bulk.router)
+app.include_router(recurring.router)
 
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "

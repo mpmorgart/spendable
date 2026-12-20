@@ -10,7 +10,7 @@
 <div class="page-head sub">
   <div><h2 class="h1-sm">{{ title }}</h2>
     <p class="lede">{% if kind == 'income' %}Payments from clients. Income counts on the day it was paid.{% elif kind == 'expense' %}What the business spent, by Schedule C line. Enter a negative amount for a refund.{% else %}Money you took out of the business for yourself. Draws aren't expenses and don't lower profit.{% endif %}</p></div>
-  {% if acc.can_write %}<div class="actions"><a class="btn primary" href="/business/{{ biz.id }}/entries/new?kind={{ kind }}" data-sheet>{{ ui.icon('plus') }}<span>Add {{ 'draw' if kind == 'draw' else kind }}</span></a></div>{% endif %}
+  {% if acc.can_write %}<div class="actions">{% if kind != 'draw' %}<a class="btn" href="/business/{{ biz.id }}/import-csv">{{ ui.icon('upload') }}<span>Import CSV</span></a><a class="btn" href="/business/{{ biz.id }}/bulk?kind={{ kind }}">{{ ui.icon('list') }}<span>Add several</span></a>{% endif %}<a class="btn primary" href="/business/{{ biz.id }}/entries/new?kind={{ kind }}" data-sheet>{{ ui.icon('plus') }}<span>Add {{ 'draw' if kind == 'draw' else kind }}</span></a></div>{% endif %}
 </div>
 
 {% if years | length > 1 %}

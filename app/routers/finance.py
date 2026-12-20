@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import budget, charts, receipts, tax, trends
 from ..db import get_db
-from ..models import Account, Bill, Category, Debt, Goal, NetWorthSnapshot, Paycheck, Receipt, Transaction
+from ..models import Account, Bill, Category, Debt, Goal, NetWorthSnapshot, OtherIncome, Paycheck, Receipt, Transaction
 from ..security import Ledger, audit, csrf_protect, ledger_read, ledger_write
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
 
@@ -101,6 +101,11 @@ def _goal_linked(obj, values: dict, db: Session, ledger: Ledger) -> None:
         data = budget.load_ledger(db, ledger.owner_id)
         (start, _), = budget.period_bounds(data, user_today(ledger), 1)
         obj.funded_since = start
+
+
+def _positive(amount) -> None:
+    if amount <= 0:
+        raise FormError("Amount must be more than zero.")
 
 
 def _validate_goal(values: dict) -> None:
@@ -223,6 +228,21 @@ SPECS: dict[str, Spec] = {
             F("active", "Active", "bool", default=True),
         ],
         row=_paycheck_row, sort=lambda o: (not o.active, o.name.lower()),
+    ),
+    "income": Spec(
+        key="income", model=OtherIncome, title="Other income", singular="Income", icon="income",
+        intro="One-off money in, like a refund, a gift or side cash. It's added to the pay period it lands in, "
+              "so it raises what you have to spend.",
+        fields=[
+            F("amount", "Amount", "money", placeholder="0.00"),
+            F("description", "Description", placeholder="Tax refund"),
+            F("date", "Date", "date"),
+            F("notes", "Notes", "textarea", required=False),
+        ],
+        row=lambda o, c: {"title": o.description, "amount": budget.money(o.amount), "refund": True,
+                          "subtitle": nice_date(o.date, c["today"])},
+        sort=lambda o: (-o.date.toordinal(), -o.id),
+        validate=lambda v: _positive(v["amount"]),
     ),
     "bills": Spec(
         key="bills", model=Bill, title="Bills", singular="Bill", icon="bill",
@@ -583,6 +603,15 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
                                        if o.kind == "asset" and o.balance > 0], "Assets")
         extra["chart_title"] = "What you own"
         extra["debts_total"] = nw.debts if nw else Decimal(0)
+    elif spec.key == "income":
+        year = [o for o in items if o.date.year == today.year]
+        by: dict[str, Decimal] = {}
+        for o in year:
+            by[o.description] = by.get(o.description, Decimal(0)) + o.amount
+        ordered = sorted(by.items(), key=lambda kv: -kv[1])
+        extra["chart"] = charts.donut([(k, v, charts.SLOTS[i] if i < len(charts.SLOTS) else "other")
+                                       for i, (k, v) in enumerate(ordered)], f"In {today.year}")
+        extra["chart_title"] = f"Other income in {today.year}"
     elif spec.key == "goals":
         data = budget.load_ledger(db, ledger.owner_id)
         statuses = budget.goal_statuses(data, today)
@@ -765,8 +794,8 @@ def _greeting(ledger: Ledger) -> str:
 def _checklist(period: budget.Period, today: dt.date) -> list[tuple[budget.LineItem, str, bool]]:
     """Paychecks and payments this period: open items by date (overdue first), done ones last."""
     items = period.income + period.bills + period.debts
-    items.sort(key=lambda i: (i.done, i.date, i.kind != "income"))
-    return [(i, nice_date(i.date, today), (not i.done and i.date < today and i.kind != "income")) for i in items]
+    items.sort(key=lambda i: (i.done, i.date, i.kind not in ("income", "other")))
+    return [(i, nice_date(i.date, today), (not i.done and i.date < today and i.kind not in ("income", "other"))) for i in items]
 
 
 @router.get("/")

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bzm %}
+{% block title %}Recurring · {{ biz.label }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{{ bzm.header(biz, acc, tab, others) }}
+<div class="page-head sub">
+  <div><h2 class="h1-sm">Recurring</h2>
+    <p class="lede">Income and expenses that repeat, like a monthly retainer, rent or software. Each one is added to your books on its date, marked Auto.</p></div>
+  {% if acc.can_write %}<div class="actions"><a class="btn primary" href="/business/{{ biz.id }}/recurring/new" data-sheet>{{ ui.icon('plus') }}<span>Add recurring</span></a></div>{% endif %}
+</div>
+
+{% if rows %}
+<div class="biz-kpis two">
+  <div class="card kpi"><span class="stat-lbl">Recurring income</span><span class="stat-val">{{ monthly.income | money }}</span><span class="stat-sub">a month, on average</span></div>
+  <div class="card kpi"><span class="stat-lbl">Recurring expenses</span><span class="stat-val">{{ monthly.expense | money }}</span><span class="stat-sub">a month, on average</span></div>
+</div>
+
+<div class="list rec-list" id="rec-rows" data-live-region>
+  {% for x in rows %}{% set r = x.r %}
+  <div class="rec-row{% if not r.active %} paused{% endif %}">
+    <a class="rec-main" {% if acc.can_write %}href="/business/{{ biz.id }}/recurring/{{ r.id }}/edit" data-sheet{% endif %}>
+      <span class="row-main"><span class="row-title">{{ r.description }}{% if not r.active %} <span class="pill">Paused</span>{% elif r.end_date and r.end_date < today %} <span class="pill">Ended</span>{% endif %}</span>
+        <span class="row-sub">{{ kinds[r.kind] }} · {{ x.freq }}{% if r.party %} · {{ r.party }}{% endif %}{% if r.kind == 'expense' and x.line %} · {{ x.line }}{% endif %}{% if r.kind == 'income' and r.status == 'pending' %} · added as waiting{% endif %}{% if r.end_date and r.end_date >= today %} · until {{ r.end_date.strftime('%b %-d, %Y') }}{% endif %}</span>
+        {% if x.next %}<span class="row-sub">Next: {{ x.next_label }}</span>{% endif %}</span>
+      <span class="row-amt {% if r.kind == 'income' %}pos{% endif %}">{{ (r.amount if r.kind == 'income' else -r.amount) | money }}</span>
+    </a>
+    {% if acc.can_write %}
+    <div class="rec-actions">
+      {% if x.next %}
+      <form method="post" action="/business/{{ biz.id }}/recurring/{{ r.id }}/skip"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="date" value="{{ x.next.isoformat() }}"><button type="submit" class="btn small">Skip {{ x.next.strftime('%b %-d') }}</button></form>
+      {% endif %}
+      <form method="post" action="/business/{{ biz.id }}/recurring/{{ r.id }}/pause"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn small">{{ 'Resume' if not r.active else 'Pause' }}</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{% set skipped = rows | map(attribute='r') | selectattr('skip_dates') | list %}
+{% if skipped and acc.can_write %}
+<h3 class="group-title">Skipped dates</h3>
+<div class="chips">
+  {% for r in skipped %}{% for d in r.skipped | sort %}{% if d > today %}
+  <form method="post" action="/business/{{ biz.id }}/recurring/{{ r.id }}/skip" class="chip-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="date" value="{{ d.isoformat() }}">
+    <button type="submit" class="chip" data-tip="Add this date back">{{ r.description }} · {{ d.strftime('%b %-d') }} {{ ui.icon('close') }}</button></form>
+  {% endif %}{% endfor %}{% endfor %}
+</div>
+{% endif %}
+{% else %}
+<div class="empty-state small"><p>Nothing recurring yet. Add a retainer, rent, a subscription or anything else that repeats, and it'll be added to your books on its own.</p>
+  {% if acc.can_write %}<a class="btn" href="/business/{{ biz.id }}/recurring/new" data-sheet>Add recurring</a>{% endif %}</div>
+{% endif %}
+{% endblock %}
