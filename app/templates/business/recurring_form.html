@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ 'Edit' if rec else 'New' }} recurring · {{ biz.label }}{% endblock %}
+{% block head %}{% include "business/_head.html" %}{% endblock %}
+{% block bodyclass %}biz-theme{% endblock %}
+{% block content %}
+{% set base = '/business/' ~ biz.id ~ '/recurring' %}
+{% set v = values %}
+{% macro dval(d) %}{{ d.isoformat() if d and d.isoformat is defined else (d or '') }}{% endmacro %}
+<div class="sheet-content">
+  <form method="post" action="{{ base }}/{{ (rec.id ~ '/edit') if rec else 'new' }}" class="form">
+    <div class="sheet-bar">
+      <a class="sheet-cancel" href="{{ base }}" data-close>Cancel</a>
+      <h1 class="sheet-title">{{ 'Edit' if rec else 'New' }} recurring</h1>
+      <button type="submit" class="sheet-done">{{ 'Save' if rec else 'Add' }}</button>
+    </div>
+    <p class="sheet-biz">{{ biz.name }}</p>
+    {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="group">
+      <div class="cell"><span class="cell-label">Type</span>
+        <div class="segmented" role="radiogroup" aria-label="Type">
+          {% for k, label in kinds.items() %}<label><input type="radio" name="kind" value="{{ k }}" {% if k == v.get('kind') %}checked{% endif %} data-rec-kind><span>{{ label }}</span></label>{% endfor %}
+        </div></div>
+      <label class="cell"><span class="cell-label">Amount</span><input type="text" inputmode="decimal" name="amount" value="{{ v.get('amount') if v.get('amount') is not none else '' }}" placeholder="0.00" required autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">Description</span><input type="text" name="description" value="{{ v.get('description') or '' }}" maxlength="120" required placeholder="Studio rent" autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">Client or vendor</span><input type="text" name="party" value="{{ v.get('party') or '' }}" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+    </div>
+    <div class="group">
+      <label class="cell"><span class="cell-label">How often</span>
+        <select name="frequency">{% for k, label in frequencies.items() %}<option value="{{ k }}" {% if k == v.get('frequency') %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="cell"><span class="cell-label">First date</span><input type="date" name="start_date" value="{{ dval(v.get('start_date')) }}" required></label>
+      <label class="cell"><span class="cell-label">End date</span><input type="date" name="end_date" value="{{ dval(v.get('end_date')) }}"></label>
+    </div>
+    <p class="cell-help">{% if rec %}Changes apply to dates that haven't been added yet.{% else %}If the first date is in the past, every date since then is added now, so this also fills in history.{% endif %} Leave End date blank to keep going.</p>
+    <div class="group">
+      <label class="cell" data-for-kind="expense"><span class="cell-label">Schedule C line</span>
+        <select name="tax_line"><option value="">Choose… (expenses)</option>
+          {% for k, label in lines.items() %}<option value="{{ k }}" {% if k == v.get('tax_line') %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+      {% set st = v.get('status') or 'paid' %}
+      <div class="cell" data-for-kind="income"><span class="cell-label">Add income as</span>
+        <div class="segmented" role="radiogroup" aria-label="Add income as">
+          <label><input type="radio" name="status" value="paid" {% if st == 'paid' %}checked{% endif %}><span>Paid</span></label>
+          <label><input type="radio" name="status" value="pending" {% if st == 'pending' %}checked{% endif %}><span>Waiting</span></label>
+        </div></div>
+    </div>
+    <p class="cell-help" data-for-kind="income">Choose Waiting if you invoice and get paid later; mark each one paid when the money arrives.</p>
+    <div class="group">
+      <label class="cell stacked"><span class="cell-label">Notes</span><textarea name="notes" maxlength="1000" rows="3" placeholder="Optional">{{ v.get('notes') or '' }}</textarea></label>
+    </div>
+    <button type="submit" class="btn primary wide no-sheet">{{ 'Save' if rec else 'Add recurring' }}</button>
+  </form>
+  {% if rec %}
+  <form method="post" action="{{ base }}/{{ rec.id }}/delete" class="center mt" data-confirm="Delete “{{ rec.description }}”? Entries already added stay in your books.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="link danger">Delete recurring entry</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

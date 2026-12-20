@@ -1,0 +1,41 @@
+{% extends "bulk/_frame.html" %}
+{% block title %}Match columns · {{ spec.title }}{% endblock %}
+{% block page %}
+<div class="page-head{% if biz %} sub{% endif %}">
+  <div><h1 class="{% if biz %}h1-sm{% endif %}">Match the columns</h1>
+    <p class="lede">Tell Spendable which column in <strong>{{ draft.filename }}</strong> holds what. The first row's values are shown to help.</p></div>
+</div>
+{% if error %}<div class="flash error" role="alert"><p>{{ error }}</p></div>{% endif %}
+
+<form method="post" action="/import/draft/{{ draft.id }}/map" class="form map-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="group">
+    <div class="cell"><span>How amounts are shown</span></div>
+    {% for k, label in amount_modes.items() %}
+    <label class="cell radio-cell"><input type="radio" name="amount_mode" value="{{ k }}" {% if k == amount_mode %}checked{% endif %}><span>{{ label }}</span></label>
+    {% endfor %}
+    <label class="cell"><span class="cell-label">Dates look like</span>
+      <select name="date_fmt">{% for k, label in date_formats.items() %}<option value="{{ k }}" {% if k == date_fmt %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+
+  <div class="group">
+    {% for f in fields %}
+    {% set cur = mapping.get(f.key) %}
+    <label class="cell map-cell" data-field="{{ f.key }}"><span class="cell-label">{{ f.label }}{% if f.required %} <span class="req">required</span>{% elif f.key == 'amount' %} <span class="muted">(one amount column)</span>{% elif f.key in ('debit', 'credit') %} <span class="muted">(for separate columns)</span>{% endif %}</span>
+      <select name="m_{{ f.key }}">
+        <option value="">Not in this file</option>
+        {% for i, h, ex in columns %}<option value="{{ i }}" {% if cur is not none and cur | int == i %}selected{% endif %}>{{ h }}{% if ex %} — e.g. {{ ex | truncate(28, true, '…') }}{% endif %}</option>{% endfor %}
+      </select></label>
+    {% endfor %}
+  </div>
+
+  <label class="cell switch-cell group"><span>Remember this layout for next time</span>
+    <input type="checkbox" class="switch" name="remember" role="switch" checked></label>
+
+  <button type="submit" class="btn primary wide mt">Continue to review</button>
+</form>
+<form method="post" action="/import/draft/{{ draft.id }}/cancel" class="center mt">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="link">Cancel and delete the upload</button>
+</form>
+{% endblock %}

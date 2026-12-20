@@ -20,10 +20,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
 from .. import business as bz
-from .. import charts, receipts, tax, taxreport
+from .. import charts, receipts, recurring, tax, taxreport
 from ..crypto import email_index
 from ..db import get_db
-from ..models import Business, BusinessEntry, BusinessReceipt, BusinessShare, Receipt, Transaction, User
+from ..models import (
+    Business,
+    BusinessEntry,
+    BusinessReceipt,
+    BusinessRecurring,
+    BusinessShare,
+    Receipt,
+    Transaction,
+    User,
+)
 from ..permissions import FINANCE_READ, FINANCE_SHARE, FINANCE_WRITE
 from ..receipts import INLINE_TYPES
 from ..security import Auth, audit, csrf_protect, require
@@ -68,13 +77,18 @@ def _access(db: Session, auth: Auth, business_id: int) -> Access:
     if owner is None:
         raise HTTPException(404)
     if b.owner_id == user.id:
-        return Access(b, auth, user.can(FINANCE_WRITE), True, owner)
-    share = db.scalar(select(BusinessShare).where(BusinessShare.business_id == b.id,
-                                                  BusinessShare.grantee_id == user.id))
-    # Same answer whether the business doesn't exist or isn't shared with you.
-    if share is None or not owner.is_active:
-        raise HTTPException(404)
-    return Access(b, auth, share.level == "edit" and user.can(FINANCE_WRITE), False, owner)
+        acc = Access(b, auth, user.can(FINANCE_WRITE), True, owner)
+    else:
+        share = db.scalar(select(BusinessShare).where(BusinessShare.business_id == b.id,
+                                                      BusinessShare.grantee_id == user.id))
+        # Same answer whether the business doesn't exist or isn't shared with you.
+        if share is None or not owner.is_active:
+            raise HTTPException(404)
+        acc = Access(b, auth, share.level == "edit" and user.can(FINANCE_WRITE), False, owner)
+    # Recurring entries due by today are posted whenever the business is opened (and daily by the scheduler).
+    if recurring.post_due(db, b.id, today_for(auth)):
+        db.commit()
+    return acc
 
 
 def _writable(acc: Access) -> Access:
@@ -352,7 +366,11 @@ def overview(business_id: int, request: Request, auth: Auth = Depends(read_auth)
     return render(request, "business/overview.html", _ctx(
         acc, db, "overview", s=s, donut=donut, recent=[(e, nice_date(e.cash_date, today)) for e in recent],
         personal_count=_personal_business_count(db, auth.user.id) if acc.is_owner and acc.can_write else 0,
-        kinds=bz.KINDS))
+        kinds=bz.KINDS, coming=recurring.upcoming(_recurring(db, acc.id), today)[:8]))
+
+
+def _recurring(db: Session, business_id: int) -> list[BusinessRecurring]:
+    return list(db.scalars(select(BusinessRecurring).where(BusinessRecurring.business_id == business_id)))
 
 
 # --------------------------------------------------------------------------
@@ -376,7 +394,7 @@ def _row(e: BusinessEntry, today: dt.date, receipt_ids: set[int]) -> dict:
     if e.id in receipt_ids:
         parts.append("receipt" if e.kind == "expense" else "attachment")
     return {"title": e.description, "subtitle": " · ".join(parts), "amount": e.amount,
-            "refund": e.kind == "income" and not e.pending, "badge": "Waiting" if e.pending else None}
+            "refund": e.kind == "income" and not e.pending, "badge": "Waiting" if e.pending else ("Auto" if e.recurring_id else None)}
 
 
 def entries_page(business_id: int, which: str, request: Request, year: int | None, auth: Auth, db: Session):

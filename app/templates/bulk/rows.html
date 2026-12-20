@@ -1,0 +1,83 @@
+{% extends "bulk/_frame.html" %}
+{% block title %}{{ 'Review import' if mode == 'review' else 'Add several' }} · {{ spec.title }}{% endblock %}
+{% block head %}{{ super() }}<script src="/static/bulk.js" defer></script>{% endblock %}
+{% set review = mode == 'review' %}
+{% set t = scope.target %}
+{% block page %}
+<div class="page-head{% if biz %} sub{% endif %}">
+  <div>
+    {% if review %}
+    <h1 class="{% if biz %}h1-sm{% endif %}">Review {{ draft.filename }}</h1>
+    <p class="lede">Ticked rows are imported. Fix anything that's off right here; nothing is saved until you press Import.</p>
+    {% else %}
+    <h1 class="{% if biz %}h1-sm{% endif %}">Add several {{ 'business entries' if biz else ('expenses' if t == 'expenses' else 'income entries') }}</h1>
+    <p class="lede">Fill in as many rows as you need. Empty rows are skipped.{% if t == 'expenses' %} Use a negative amount for a refund.{% endif %}</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if problem %}<div class="flash error" role="alert"><p>{{ problem }}</p></div>{% endif %}
+{% if review and counts %}
+<p class="bulk-summary">{{ counts.rows }} row{{ 's' if counts.rows != 1 }} read · {{ counts.kept }} ticked{% if counts.dups %} · {{ counts.dups }} look{{ 's' if counts.dups == 1 }} already saved{% endif %}{% if counts.bad %} · {{ counts.bad }} couldn't be read{% endif %}{% if auto == 'remembered' %} · columns matched like last time{% endif %}
+  {% if auto != 'template' %}· <a class="link" href="/import/draft/{{ draft.id }}/map">Change column matching</a>{% endif %}</p>
+{% endif %}
+
+<form method="post" action="{{ ('/import/draft/' ~ draft.id) if review else scope.grid_url }}" class="bulk-form" id="bulk-form" {% if review %}data-confirm="Import the ticked rows?"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="count" value="{{ rows | length }}" id="bulk-count">
+  {% if review %}
+  <div class="bulk-tools"><button type="button" class="link" data-tick="all">Tick all</button> · <button type="button" class="link" data-tick="none">Untick all</button></div>
+  {% endif %}
+  <div class="bulk t-{{ t }}{% if review %} has-keep{% endif %}" role="table" aria-label="Entries">
+    <div class="bulk-row bulk-head" role="row" aria-hidden="true">
+      {% if review %}<span>Import</span>{% endif %}
+      {% if t == 'business' %}<span>Type</span>{% endif %}
+      <span>Date</span><span>Description</span>
+      {% if t == 'business' %}<span>Client or vendor</span>{% endif %}
+      <span class="num">Amount</span>
+      {% if t == 'expenses' %}<span>Category</span><span>Tax</span><span>Tags</span>{% endif %}
+      {% if t == 'income' %}<span>Notes</span>{% endif %}
+      {% if t == 'business' %}<span>Schedule C line</span><span>Status</span>{% endif %}
+    </div>
+    {% for r in rows %}{% set i = loop.index0 %}
+    <div class="bulk-row{% if row_errors[i] %} bad{% endif %}{% if review and not r.k %} off{% endif %}" role="row" data-row>
+      {% if review %}<label class="bk keep"><span class="bl">Import</span><input type="checkbox" name="k{{ i }}" value="1"{% if r.k %} checked{% endif %} aria-label="Import row {{ i + 1 }}"></label>{% endif %}
+      {% if t == 'business' %}
+      <label class="bk"><span class="bl">Type</span><select name="y{{ i }}" data-keep>{% for k, label in kinds.items() %}<option value="{{ k }}" {% if k == r.y %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      {% endif %}
+      <label class="bk"><span class="bl">Date</span><input type="date" name="d{{ i }}" value="{{ r.d }}" data-keep></label>
+      <label class="bk grow"><span class="bl">Description</span><input type="text" name="s{{ i }}" value="{{ r.s }}" maxlength="120" autocomplete="off"></label>
+      {% if t == 'business' %}
+      <label class="bk"><span class="bl">Client or vendor</span><input type="text" name="p{{ i }}" value="{{ r.p }}" maxlength="80" autocomplete="off"></label>
+      {% endif %}
+      <label class="bk"><span class="bl">Amount</span><input type="text" inputmode="decimal" name="a{{ i }}" value="{{ r.a }}" placeholder="0.00" autocomplete="off" class="num"></label>
+      {% if t == 'expenses' %}
+      <label class="bk"><span class="bl">Category</span><select name="c{{ i }}"><option value="">Uncategorized</option>{% for c in categories %}<option value="{{ c.id }}" {% if c.id | string == r.c %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+      <label class="bk"><span class="bl">Tax</span><select name="l{{ i }}">{% for k, label in tax_choices.items() %}<option value="{{ k }}" {% if k == r.l %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="bk"><span class="bl">Tags</span><input type="text" name="t{{ i }}" value="{{ r.t }}" maxlength="300" autocomplete="off" autocapitalize="none" placeholder="Optional"></label>
+      {% endif %}
+      {% if t == 'income' %}
+      <label class="bk"><span class="bl">Notes</span><input type="text" name="n{{ i }}" value="{{ r.n }}" maxlength="1000" autocomplete="off" placeholder="Optional"></label>
+      {% else %}<input type="hidden" name="n{{ i }}" value="{{ r.n }}">{% endif %}
+      {% if t == 'business' %}
+      <label class="bk"><span class="bl">Schedule C line</span><select name="l{{ i }}"><option value="">For expenses</option>{% for k, label in lines.items() %}<option value="{{ k }}" {% if k == r.l %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="bk"><span class="bl">Status</span><select name="st{{ i }}" data-keep><option value="paid" {% if r.st != 'pending' %}selected{% endif %}>Paid</option><option value="pending" {% if r.st == 'pending' %}selected{% endif %}>Waiting</option></select></label>
+      <input type="hidden" name="po{{ i }}" value="{{ r.po }}">
+      {% endif %}
+      {% if row_errors[i] %}<p class="bulk-msg err" role="alert">{{ row_errors[i] }}</p>{% elif notes[i] %}<p class="bulk-msg">{{ notes[i] }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if not review %}<button type="button" class="link add-rows" data-add-rows hidden>{{ ui.icon('plus') }} Add 10 more rows</button>{% endif %}
+  <div class="bulk-actions">
+    <a class="btn" href="{{ scope.back }}">Cancel</a>
+    <button type="submit" class="btn primary">{{ 'Import ticked rows' if review else 'Save all' }}</button>
+  </div>
+</form>
+{% if review %}
+<form method="post" action="/import/draft/{{ draft.id }}/cancel" class="center mt">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="link">Cancel and delete the upload</button>
+</form>
+{% endif %}
+{% endblock %}

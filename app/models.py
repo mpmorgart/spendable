@@ -342,6 +342,8 @@ class BusinessEntry(Base):
     notes: Mapped[str | None] = mapped_column(EncryptedString("business_entries.notes"))
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    # Posted automatically by a recurring entry (BusinessRecurring.id); ownership checked in code.
+    recurring_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
     @property
     def pending(self) -> bool:
@@ -367,6 +369,72 @@ class BusinessReceipt(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC))
 
 
+class BusinessRecurring(Base):
+    """Income or an expense that repeats on a schedule. Each due date up to today is
+    posted as a BusinessEntry automatically; posted_through is the last date handled."""
+
+    __tablename__ = "business_recurring"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(EncryptedString("business_recurring.kind"))  # income | expense
+    description: Mapped[str] = mapped_column(EncryptedString("business_recurring.description"))
+    party: Mapped[str | None] = mapped_column(EncryptedString("business_recurring.party"))
+    amount = mapped_column(EncryptedDecimal("business_recurring.amount"))
+    tax_line: Mapped[str | None] = mapped_column(EncryptedString("business_recurring.tax_line"))
+    status: Mapped[str | None] = mapped_column(EncryptedString("business_recurring.status"))  # income: paid | pending
+    frequency: Mapped[str] = mapped_column(EncryptedString("business_recurring.frequency"))
+    start_date: Mapped[dt.date] = mapped_column(EncryptedDate("business_recurring.start_date"))
+    end_date: Mapped[dt.date | None] = mapped_column(EncryptedDate("business_recurring.end_date"))
+    posted_through: Mapped[dt.date | None] = mapped_column(EncryptedDate("business_recurring.posted_through"))
+    skip_dates: Mapped[str | None] = mapped_column(EncryptedString("business_recurring.skip_dates"))  # ISO, comma-separated
+    notes: Mapped[str | None] = mapped_column(EncryptedString("business_recurring.notes"))
+    active: Mapped[bool] = mapped_column(EncryptedBool("business_recurring.active"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+    @property
+    def skipped(self) -> set[dt.date]:
+        return {dt.date.fromisoformat(x) for x in (self.skip_dates or "").split(",") if x}
+
+
+class OtherIncome(Base):
+    """One-off personal income (a refund, side cash, a gift). It's added to the pay period it falls in."""
+
+    __tablename__ = "other_income"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    date: Mapped[dt.date] = mapped_column(EncryptedDate("other_income.date"))
+    amount = mapped_column(EncryptedDecimal("other_income.amount"))
+    description: Mapped[str] = mapped_column(EncryptedString("other_income.description"))
+    notes: Mapped[str | None] = mapped_column(EncryptedString("other_income.notes"))
+
+
+class ImportDraft(Base):
+    """An uploaded CSV waiting to be matched and reviewed. Encrypted; deleted after import or within a day."""
+
+    __tablename__ = "import_drafts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    target: Mapped[str] = mapped_column(EncryptedString("import_drafts.target"))  # expenses | income | business
+    business_id: Mapped[int | None] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
+    ledger_id: Mapped[int] = mapped_column(Integer)  # whose personal records (owner id) it goes into
+    filename: Mapped[str] = mapped_column(EncryptedString("import_drafts.filename"))
+    data: Mapped[bytes] = mapped_column(EncryptedBlob("import_drafts.data"), deferred=True)
+    settings: Mapped[str | None] = mapped_column(EncryptedString("import_drafts.settings"))  # JSON: mapping etc.
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class ImportProfile(Base):
+    """Remembered column matching for one bank's export layout (identified by a keyed hash of its headers)."""
+
+    __tablename__ = "import_profiles"
+    __table_args__ = (UniqueConstraint("user_id", "layout_bidx"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    layout_bidx: Mapped[str] = mapped_column(String(64))
+    settings: Mapped[str] = mapped_column(EncryptedString("import_profiles.settings"))
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -386,7 +454,7 @@ class LedgerVersion(Base):
     version: Mapped[int] = mapped_column(Integer, default=0)
 
 
-LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal, Receipt, Account)
+LEDGER_MODELS = (Paycheck, Bill, Debt, Category, Transaction, Occurrence, Goal, Receipt, Account, OtherIncome)
 
 
 @event.listens_for(Session, "before_flush")

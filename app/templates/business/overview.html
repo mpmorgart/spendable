@@ -52,6 +52,19 @@
 </section>
 {% endif %}
 
+{% if coming %}
+<section class="card" id="biz-coming" data-live-region>
+  <div class="card-head"><div><h2>Coming up</h2><p class="card-sub">Recurring income and expenses in the next 30 days. They're added automatically on the day.</p></div>
+    <a class="link" href="/business/{{ biz.id }}/recurring">Recurring</a></div>
+  <div class="list flush">
+    {% for d, r in coming %}
+    <div class="row"><span class="row-main"><span class="row-title">{{ r.description }}</span><span class="row-sub">{{ d.strftime('%a, %b %-d') }} · {{ kinds[r.kind] }}{% if r.party %} · {{ r.party }}{% endif %}{% if r.kind == 'income' and r.status == 'pending' %} · added as waiting{% endif %}</span></span>
+      <span class="row-amt {% if r.kind == 'income' %}pos{% endif %}">{{ (r.amount if r.kind == 'income' else -r.amount) | money }}</span></div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="card" id="biz-months" data-live-region>
   <div class="card-head"><div><h2>Income and expenses</h2><p class="card-sub">Last 12 months</p></div>
     <ul class="legend inline" aria-hidden="true"><li><span class="sw c-c1"></span>Income</li><li><span class="sw c-c2"></span>Expenses</li></ul></div>

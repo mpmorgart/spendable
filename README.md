@@ -32,6 +32,7 @@ still spend.
 - **Debt what-if**: a slider shows how much sooner you'd be debt-free, and how much interest you'd save, by paying extra each month.
 - **Subscriptions**: mark bills as subscriptions to see what they cost per month and per year.
 - **Trends**: spending by month over the last year, category changes against your usual month, and plain-English insights.
+- **Other income**: one-off money in, like a tax refund or side cash. It's added to the pay period it lands in and raises Available to spend.
 - **Net worth**: list what you own and owe (cash, investments, property, loans, cards). A history chart is recorded automatically.
 
 **Businesses**
@@ -42,6 +43,14 @@ still spend.
 - **Per-business access:** share a business with another user to view or edit. Sharing your personal finances never includes your businesses.
 - One **Schedule C per business**, with gross receipts (line 1), expenses (line 28) and net profit (line 31). Print each one, or all of them at once, and download totals, every entry (CSV) and receipts (ZIP).
 - Business expenses already tagged in your personal expenses can be moved into a business, receipts included.
+- **Recurring income and expenses** (a retainer, rent, software): each one is added to the books on its date and marked *Auto*. Income can be added as paid or as waiting. Skip one date, pause, edit or delete at any time. A first date in the past fills in every date since then. The overview shows what's coming up in the next 30 days.
+
+**Adding many at once**
+- **Add several**: a quick-entry grid on Expenses, Other income, and each business's Income and Expenses. Empty rows are skipped. If any row has a problem, it's highlighted and nothing is saved until it's fixed.
+- **Import CSV**, for filling in history. Download a template for each page, or upload a bank or card export as it is:
+  - Match its columns once (one signed amount column, or separate money-out and money-in columns; US, day-first or ISO dates). Spendable remembers each bank's layout.
+  - Review every row before saving. You can edit any field, and each row has a tick box. Rows that look already saved, money moving the wrong way, and unreadable lines (like a "Total" row) start unticked.
+  - Files are up to 2 MB and 2,000 rows. Uploads are stored encrypted and deleted once imported, or after a day.
 
 **Business expenses on personal records and taxes (sole proprietor / single-member LLC)**
 - Tag any expense or bill with its **Schedule C** line: advertising, car, office, supplies, meals, utilities, cost of goods sold and more.
@@ -296,7 +305,7 @@ Chart colors and the rest of the palette are defined at the top of `app/static/s
 ## Known limitations
 
 - Because all values are encrypted, filtering and sorting happen in the app rather than in SQL. That is fine for personal and household use (thousands of records), but this is not built for millions of rows.
-- No bank import: all data is entered by hand.
+- No direct bank connection: records are entered by hand or imported from CSV files.
 - Offline mode queues new expenses only. Other changes need a connection.
 - Schedule C summaries don't include mileage, home office, inventory changes or quarterly estimates. Owner draws aren't added to your personal budget automatically; add them as a paycheck that varies.
 - No 2FA recovery codes. An admin, or the `reset-2fa` command, restores access.

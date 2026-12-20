@@ -28,7 +28,7 @@
     </div>
   </div>
   <nav class="biz-tabs" aria-label="{{ biz.name }}">
-    {% for key, href, label in [('overview', '', 'Overview'), ('income', '/income', 'Income'), ('expenses', '/expenses', 'Expenses'), ('tax', '/tax', 'Taxes')] %}
+    {% for key, href, label in [('overview', '', 'Overview'), ('income', '/income', 'Income'), ('expenses', '/expenses', 'Expenses'), ('recurring', '/recurring', 'Recurring'), ('tax', '/tax', 'Taxes')] %}
     <a href="/business/{{ biz.id }}{{ href }}" class="{% if tab == key %}on{% endif %}" {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
     {% if acc.is_owner and acc.can_write %}<a href="/business/{{ biz.id }}/settings" class="{% if tab == 'settings' %}on{% endif %}" {% if tab == 'settings' %}aria-current="page"{% endif %}>Settings</a>{% endif %}

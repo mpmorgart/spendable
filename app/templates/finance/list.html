@@ -4,7 +4,11 @@
 {% block content %}
 <div class="page-head">
   <div><h1>{{ spec.title }}</h1><p class="lede">{{ spec.intro }}</p></div>
-  {% if ledger.can_write %}<div class="actions"><a class="btn primary" href="/{{ spec.key }}/new" data-sheet>{{ ui.icon('plus') }}<span>Add {{ spec.singular }}</span></a></div>{% endif %}
+  {% if ledger.can_write %}<div class="actions">
+    {% if spec.key in ('transactions', 'income') %}{% set bt = 'expenses' if spec.key == 'transactions' else 'income' %}
+    <a class="btn" href="/import/{{ bt }}">{{ ui.icon('upload') }}<span>Import CSV</span></a>
+    <a class="btn" href="/bulk/{{ bt }}">{{ ui.icon('list') }}<span>Add several</span></a>{% endif %}
+    <a class="btn primary" href="/{{ spec.key }}/new" data-sheet>{{ ui.icon('plus') }}<span>Add {{ spec.singular }}</span></a></div>{% endif %}
 </div>
 
 {% if spec.key == 'transactions' %}

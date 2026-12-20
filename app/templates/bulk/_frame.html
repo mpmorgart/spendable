@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "business/_biz.html" as bzm %}
+{% block head %}{% if biz %}{% include "business/_head.html" %}{% endif %}{% endblock %}
+{% block bodyclass %}{% if biz %}biz-theme{% endif %}{% endblock %}
+{% block content %}
+{% if biz %}{{ bzm.header(biz, acc, tab, others) }}{% endif %}
+{% block page %}{% endblock %}
+{% endblock %}

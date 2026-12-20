@@ -142,6 +142,34 @@ def snapshot_net_worth(now_utc: dt.datetime | None = None) -> int:
     return n
 
 
+def housekeeping(now_utc: dt.datetime | None = None) -> int:
+    """Post recurring business entries that are due (in the owner's time zone) and delete
+    CSV uploads nobody finished importing. Returns the number of entries posted."""
+    from . import recurring
+    from .models import Business
+    from .routers.bulk import purge_drafts
+
+    now_utc = now_utc or dt.datetime.now(dt.UTC)
+    n = 0
+    with SessionLocal() as db:
+        purge_drafts(db)
+        for b in db.scalars(select(Business)):
+            owner = db.get(User, b.owner_id)
+            if owner is None or not owner.is_active:
+                continue
+            try:
+                today = now_utc.astimezone(ZoneInfo(owner.timezone or "UTC")).date()
+            except Exception:  # noqa: BLE001
+                today = now_utc.date()
+            try:
+                n += recurring.post_due(db, b.id, today)
+                db.commit()
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.exception("Posting recurring entries failed for business id=%s", b.id)
+    return n
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     init_db()
@@ -152,6 +180,8 @@ def main() -> None:
     sched.add_job(push_alerts, "interval", minutes=15, next_run_time=dt.datetime.now(dt.UTC),
                   max_instances=1, coalesce=True)
     sched.add_job(snapshot_net_worth, "interval", hours=6, next_run_time=dt.datetime.now(dt.UTC),
+                  max_instances=1, coalesce=True)
+    sched.add_job(housekeeping, "interval", hours=1, next_run_time=dt.datetime.now(dt.UTC),
                   max_instances=1, coalesce=True)
     signal.signal(signal.SIGTERM, lambda *_: (sched.shutdown(wait=False), sys.exit(0)))
     log.info("Scheduler started; checking every %s minutes", interval)
