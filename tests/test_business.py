@@ -250,3 +250,27 @@ def test_delete_business_needs_name(client):
     r = client.post(f"/business/{bid}/delete", data={"csrf_token": csrf_from(s), "confirm_name": "gone inc"},
                     follow_redirects=False)
     assert r.status_code == 303 and client.get(f"/business/{bid}").status_code == 404
+
+
+def test_party_type_ahead(client):
+    from app.db import SessionLocal
+    from app.routers.business import parties
+    make_user("owner@example.com")
+    login(client, "owner@example.com")
+    bid = _create(client)
+    other = _create(client, "Other Co")
+    _add(client, bid, "income", amount="100", description="Shoot", party="Smith family", status="paid")
+    _add(client, bid, "income", amount="200", description="Shoot 2", party="smith  FAMILY", status="paid",
+         date="2026-04-01")
+    _add(client, bid, "expense", amount="50", description="Lens", party="B&H", tax_line="supplies")
+    _add(client, bid, "expense", amount="20", description="Ink", party="Adorama", tax_line="supplies")
+    _add(client, other, "expense", amount="9", description="Secret", party="Hidden Vendor", tax_line="office")
+    with SessionLocal() as db:
+        assert parties(db, bid, "income") == ["smith FAMILY", "Adorama", "B&H"]   # latest spelling, merged
+        assert parties(db, bid, "expense") == ["Adorama", "B&H", "smith FAMILY"]
+    page = client.get(f"/business/{bid}/entries/new?kind=expense").text
+    assert 'list="party-list"' in page and '<option value="B&amp;H">' in page
+    assert "Hidden Vendor" not in page
+    for path in (f"/business/{bid}/bulk?kind=expense", f"/business/{bid}/recurring/new"):
+        assert '<datalist id="party-list">' in client.get(path).text, path
+    assert "party-list" not in client.get(f"/business/{bid}/entries/new?kind=draw").text

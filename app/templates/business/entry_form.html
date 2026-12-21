@@ -22,7 +22,8 @@
       <label class="cell"><span class="cell-label">Amount</span><input type="text" inputmode="decimal" name="amount" value="{{ v.get('amount') if v.get('amount') is not none else '' }}" placeholder="0.00" required autocomplete="off"></label>
       <label class="cell"><span class="cell-label">Description</span><input type="text" name="description" value="{{ v.get('description') or '' }}" maxlength="120" required placeholder="{{ 'Wedding shoot, invoice #104' if kind == 'income' else 'Camera lens' if kind == 'expense' else 'Owner draw' }}" autocomplete="off"></label>
       {% if kind != 'draw' %}
-      <label class="cell"><span class="cell-label">{{ 'Client' if kind == 'income' else 'Vendor' }}</span><input type="text" name="party" value="{{ v.get('party') or '' }}" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">{{ 'Client' if kind == 'income' else 'Vendor' }}</span><input type="text" name="party" value="{{ v.get('party') or '' }}" maxlength="80" placeholder="Optional" autocomplete="off" list="party-list"></label>
+      {% if parties %}<datalist id="party-list">{% for p in parties %}<option value="{{ p }}"></option>{% endfor %}</datalist>{% endif %}
       {% endif %}
       <label class="cell"><span class="cell-label">{{ 'Invoice date' if kind == 'income' else 'Date' }}</span><input type="date" name="date" value="{{ d.isoformat() if d and d.isoformat is defined else (d or '') }}" required></label>
       {% if kind == 'expense' %}

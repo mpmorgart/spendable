@@ -17,7 +17,7 @@ from ..models import BusinessRecurring
 from ..permissions import FINANCE_READ
 from ..security import Auth, audit, csrf_protect, require
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
-from .business import LINE_CHOICES, Access, _access, _ctx, _writable, nice_date, today_for
+from .business import LINE_CHOICES, Access, _access, _ctx, _writable, nice_date, parties, today_for
 
 router = APIRouter()
 read_auth = require(FINANCE_READ)
@@ -77,7 +77,7 @@ def _form_ctx(acc: Access, db: Session, r: BusinessRecurring | None, values: dic
             values = {"kind": kind if kind in KINDS else "expense", "frequency": "monthly", "start_date": today,
                       "status": "paid"}
     return _ctx(acc, db, "recurring", rec=r, values=values, errors=errors or [], kinds=KINDS,
-                frequencies=rc.FREQUENCIES, lines=LINE_CHOICES)
+                frequencies=rc.FREQUENCIES, lines=LINE_CHOICES, parties=parties(db, acc.id))
 
 
 @router.get("/business/{business_id:int}/recurring")

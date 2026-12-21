@@ -27,7 +27,7 @@ from ..models import BusinessEntry, Category, ImportDraft, ImportProfile, OtherI
 from ..permissions import FINANCE_READ
 from ..security import Auth, Ledger, audit, csrf_protect, require, resolve_ledger
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
-from .business import LINE_CHOICES, Access, _access, _ctx, _entry_values, _writable, today_for
+from .business import LINE_CHOICES, Access, _access, _ctx, _entry_values, _writable, parties, today_for
 from .finance import parse_tags, user_today
 
 router = APIRouter()
@@ -205,7 +205,8 @@ def _editor_ctx(scope: Scope, db: Session, rows: list[dict], mode: str, errors: 
                 notes: dict | None = None, **extra) -> dict:
     cats = _categories(db, scope)
     return _base_ctx(scope, db, rows=rows, mode=mode, row_errors=errors or {}, notes=notes or {}, categories=cats,
-                     tax_choices=tax.CHOICES, lines=LINE_CHOICES, kinds=bz.KINDS, **extra)
+                     tax_choices=tax.CHOICES, lines=LINE_CHOICES, kinds=bz.KINDS,
+                     parties=parties(db, scope.acc.id) if scope.acc else [], **extra)
 
 
 def _error_summary(errors: dict) -> str:

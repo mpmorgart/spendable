@@ -24,7 +24,8 @@
         </div></div>
       <label class="cell"><span class="cell-label">Amount</span><input type="text" inputmode="decimal" name="amount" value="{{ v.get('amount') if v.get('amount') is not none else '' }}" placeholder="0.00" required autocomplete="off"></label>
       <label class="cell"><span class="cell-label">Description</span><input type="text" name="description" value="{{ v.get('description') or '' }}" maxlength="120" required placeholder="Studio rent" autocomplete="off"></label>
-      <label class="cell"><span class="cell-label">Client or vendor</span><input type="text" name="party" value="{{ v.get('party') or '' }}" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">Client or vendor</span><input type="text" name="party" value="{{ v.get('party') or '' }}" maxlength="80" placeholder="Optional" autocomplete="off" list="party-list"></label>
+      {% if parties %}<datalist id="party-list">{% for p in parties %}<option value="{{ p }}"></option>{% endfor %}</datalist>{% endif %}
     </div>
     <div class="group">
       <label class="cell"><span class="cell-label">How often</span>
