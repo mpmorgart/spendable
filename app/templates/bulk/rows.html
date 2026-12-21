@@ -48,7 +48,7 @@
       <label class="bk"><span class="bl">Date</span><input type="date" name="d{{ i }}" value="{{ r.d }}" data-keep></label>
       <label class="bk grow"><span class="bl">Description</span><input type="text" name="s{{ i }}" value="{{ r.s }}" maxlength="120" autocomplete="off"></label>
       {% if t == 'business' %}
-      <label class="bk"><span class="bl">Client or vendor</span><input type="text" name="p{{ i }}" value="{{ r.p }}" maxlength="80" autocomplete="off"></label>
+      <label class="bk"><span class="bl">Client or vendor</span><input type="text" name="p{{ i }}" value="{{ r.p }}" maxlength="80" autocomplete="off" list="party-list"></label>
       {% endif %}
       <label class="bk"><span class="bl">Amount</span><input type="text" inputmode="decimal" name="a{{ i }}" value="{{ r.a }}" placeholder="0.00" autocomplete="off" class="num"></label>
       {% if t == 'expenses' %}
@@ -68,6 +68,7 @@
     </div>
     {% endfor %}
   </div>
+  {% if parties %}<datalist id="party-list">{% for p in parties %}<option value="{{ p }}"></option>{% endfor %}</datalist>{% endif %}
   {% if not review %}<button type="button" class="link add-rows" data-add-rows hidden>{{ ui.icon('plus') }} Add 10 more rows</button>{% endif %}
   <div class="bulk-actions">
     <a class="btn" href="{{ scope.back }}">Cancel</a>

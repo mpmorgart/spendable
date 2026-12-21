@@ -513,7 +513,33 @@ def _entry_ctx(acc: Access, db: Session, kind: str, entry: BusinessEntry | None,
                                                              BusinessReceipt.business_id == acc.id)))
     back = {"income": "income", "expense": "expenses", "draw": "draws"}[kind]
     return _ctx(acc, db, back, kind=kind, kind_label=bz.KINDS[kind], entry=entry, values=values,
-                errors=errors or [], lines=LINE_CHOICES, files=files, back=back)
+                errors=errors or [], lines=LINE_CHOICES, files=files, back=back,
+                parties=parties(db, acc.id, kind) if kind != "draw" else [])
+
+
+MAX_PARTIES = 300
+
+
+def parties(db: Session, business_id: int, kind: str | None = None) -> list[str]:
+    """Clients and vendors this business has used, for type-ahead: names used with `kind`
+    first (clients for income, vendors for expenses), then by how often, then A-Z.
+    Spelling differences in case and spacing are merged under the most recent spelling."""
+    seen: dict[str, dict] = {}
+    rows = [(e.party, e.kind, e.date) for e in _entries(db, business_id)]
+    rows += [(r.party, r.kind, r.start_date) for r in
+             db.scalars(select(BusinessRecurring).where(BusinessRecurring.business_id == business_id))]
+    for name, k, d in rows:
+        name = " ".join((name or "").split())
+        if not name:
+            continue
+        key = name.casefold()
+        x = seen.setdefault(key, {"name": name, "last": d, "n": 0, "match": 0})
+        x["n"] += 1
+        x["match"] += k == kind
+        if d >= x["last"]:
+            x["name"], x["last"] = name, d
+    ordered = sorted(seen.values(), key=lambda x: (-(x["match"] > 0), -x["n"], x["name"].casefold()))
+    return [x["name"] for x in ordered[:MAX_PARTIES]]
 
 
 def _form_values(form) -> dict:
