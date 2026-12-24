@@ -28,9 +28,10 @@
   {% if review %}
   <div class="bulk-tools"><button type="button" class="link" data-tick="all">Tick all</button> · <button type="button" class="link" data-tick="none">Untick all</button></div>
   {% endif %}
-  <div class="bulk t-{{ t }}{% if review %} has-keep{% endif %}" role="table" aria-label="Entries">
+  <div class="bulk t-{{ t }}{% if review %} has-keep{% endif %}{% if save_as %} has-saveas{% endif %}" role="table" aria-label="Entries">
     <div class="bulk-row bulk-head" role="row" aria-hidden="true">
       {% if review %}<span>Import</span>{% endif %}
+      {% if save_as %}<span>Save as</span>{% endif %}
       {% if t == 'business' %}<span>Type</span>{% endif %}
       <span>Date</span><span>Description</span>
       {% if t == 'business' %}<span>Client or vendor</span>{% endif %}
@@ -42,6 +43,9 @@
     {% for r in rows %}{% set i = loop.index0 %}
     <div class="bulk-row{% if row_errors[i] %} bad{% endif %}{% if review and not r.k %} off{% endif %}" role="row" data-row>
       {% if review %}<label class="bk keep"><span class="bl">Import</span><input type="checkbox" name="k{{ i }}" value="1"{% if r.k %} checked{% endif %} aria-label="Import row {{ i + 1 }}"></label>{% endif %}
+      {% if save_as %}
+      <label class="bk"><span class="bl">Save as</span><select name="w{{ i }}" data-keep data-saveas>{% for k, label in save_as %}<option value="{{ k }}" {% if k == (r.w or 'expense') %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      {% endif %}
       {% if t == 'business' %}
       <label class="bk"><span class="bl">Type</span><select name="y{{ i }}" data-keep>{% for k, label in kinds.items() %}<option value="{{ k }}" {% if k == r.y %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       {% endif %}
@@ -52,9 +56,9 @@
       {% endif %}
       <label class="bk"><span class="bl">Amount</span><input type="text" inputmode="decimal" name="a{{ i }}" value="{{ r.a }}" placeholder="0.00" autocomplete="off" class="num"></label>
       {% if t == 'expenses' %}
-      <label class="bk"><span class="bl">Category</span><select name="c{{ i }}"><option value="">Uncategorized</option>{% for c in categories %}<option value="{{ c.id }}" {% if c.id | string == r.c %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
-      <label class="bk"><span class="bl">Tax</span><select name="l{{ i }}">{% for k, label in tax_choices.items() %}<option value="{{ k }}" {% if k == r.l %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-      <label class="bk"><span class="bl">Tags</span><input type="text" name="t{{ i }}" value="{{ r.t }}" maxlength="300" autocomplete="off" autocapitalize="none" placeholder="Optional"></label>
+      <label class="bk exp-only"><span class="bl">Category</span><select name="c{{ i }}"><option value="">Uncategorized</option>{% for c in categories %}<option value="{{ c.id }}" {% if c.id | string == r.c %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+      <label class="bk exp-only"><span class="bl">Tax</span><select name="l{{ i }}">{% for k, label in tax_choices.items() %}<option value="{{ k }}" {% if k == r.l %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="bk exp-only"><span class="bl">Tags</span><input type="text" name="t{{ i }}" value="{{ r.t }}" maxlength="300" autocomplete="off" autocapitalize="none" placeholder="Optional"></label>
       {% endif %}
       {% if t == 'income' %}
       <label class="bk"><span class="bl">Notes</span><input type="text" name="n{{ i }}" value="{{ r.n }}" maxlength="1000" autocomplete="off" placeholder="Optional"></label>

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -18,9 +19,9 @@ from fastapi.responses import Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, undefer
 
+from .. import budget, tax
 from .. import business as bz
 from .. import importer as im
-from .. import tax
 from ..crypto import keyring
 from ..db import get_db
 from ..models import (
@@ -29,7 +30,9 @@ from ..models import (
     ImportDraft,
     ImportedRef,
     ImportProfile,
+    Occurrence,
     OtherIncome,
+    Paycheck,
     Transaction,
     utcnow,
 )
@@ -124,8 +127,63 @@ def _base_ctx(scope: Scope, db: Session, **extra) -> dict[str, Any]:
 # The row editor (grid and review)
 # --------------------------------------------------------------------------
 # Form names per row i: k keep, d date, s description, a amount, c category, l line, t tags,
-# n notes, y type, p party, st status, po paid on, b bank transaction ID (statements).
-FIELDS = ("d", "s", "a", "c", "l", "t", "n", "y", "p", "st", "po", "b")
+# n notes, y type, p party, st status, po paid on, b bank transaction ID (statements),
+# w save as (expense imports: expense, income, or pay:<paycheck id>).
+FIELDS = ("d", "s", "a", "c", "l", "t", "n", "y", "p", "st", "po", "b", "w")
+
+
+# --------------------------------------------------------------------------
+# Paychecks inside an expense import
+# --------------------------------------------------------------------------
+PAY_WORDS = re.compile(r"payroll|direct\s*dep|dir\s*dep|salary|pay\s*check|wages|net\s*pay", re.I)
+PAY_WINDOW = 5          # days between the scheduled payday and the bank posting it
+
+
+def _paychecks(db: Session, scope: Scope) -> dict[int, Paycheck]:
+    if scope.target != "expenses":
+        return {}
+    return {p.id: p for p in sorted(db.scalars(select(Paycheck).where(Paycheck.owner_id == scope.owner_id)),
+                                    key=lambda p: p.name.lower()) if p.active}
+
+
+def _payday_near(p: Paycheck, date: dt.date) -> dt.date | None:
+    days = budget.occurrences(p.frequency, p.start_date, date - dt.timedelta(days=PAY_WINDOW),
+                              date + dt.timedelta(days=PAY_WINDOW), p.second_day)
+    return min(days, key=lambda d: abs((d - date).days), default=None)
+
+
+def _received(db: Session, scope: Scope) -> dict[tuple[int, dt.date], Occurrence]:
+    # kind and due_date are encrypted, so they're matched here, not in SQL.
+    return {(o.ref_id, o.due_date): o for o in db.scalars(select(Occurrence).where(Occurrence.owner_id == scope.owner_id))
+            if o.kind == "income"}
+
+
+def _short(d: dt.date) -> str:
+    return f"{d:%b} {d.day}"
+
+
+def _guess_paycheck(paychecks: dict[int, Paycheck], date: dt.date, amount: Decimal, text: str):
+    """(paycheck, payday) for money in that looks like pay: payroll words, or within 15% of a
+    paycheck's amount, near one of its paydays. The nearest payday wins, then the closest amount."""
+    words = bool(PAY_WORDS.search(text))
+    best = None
+    for p in paychecks.values():
+        day = _payday_near(p, date)
+        if day is None:
+            continue
+        diff = abs(amount - Decimal(p.amount)) if p.amount else amount
+        close = bool(p.amount) and diff <= Decimal(p.amount) * Decimal("0.15")
+        if not (words or close):
+            continue
+        key = (abs((day - date).days), diff)
+        if best is None or key < best[0]:
+            best = (key, p, day)
+    return (best[1], best[2]) if best else (None, None)
+
+
+def _choices(paychecks: dict[int, Paycheck]) -> list[tuple[str, str]]:
+    return ([("expense", "Expense")] + [(f"pay:{p.id}", f"Paycheck: {p.name}") for p in paychecks.values()]
+            + [("income", "Other income")])
 
 
 def _blank(target: str, kind: str, today: dt.date) -> dict[str, str]:
@@ -149,8 +207,29 @@ def _is_blank(r: dict[str, str]) -> bool:
     return not any(r.get(f) for f in ("s", "a", "p", "n", "t"))
 
 
-def _check(target: str, r: dict[str, str], cats: dict[int, Category]) -> dict:
+def _check(target: str, r: dict[str, str], cats: dict[int, Category],
+           paychecks: dict[int, Paycheck] | None = None) -> dict:
     """Clean values for one row, or FormError with the first problem."""
+    save_as = r.get("w") or "expense"
+    if target == "expenses" and save_as != "expense":
+        date = parse_date(r["d"], "Date")
+        description = clean_text(r["s"], "Description", max_len=120)
+        amount = abs(parse_money(r["a"], "Amount", allow_negative=True))
+        if amount == 0:
+            raise FormError("Amount can't be zero.")
+        if save_as == "income":
+            return {"_as": "income", "date": date, "description": description, "amount": amount,
+                    "notes": clean_text(r["n"], "Notes", required=False, max_len=1000)}
+        pid = save_as.removeprefix("pay:")
+        p = (paychecks or {}).get(int(pid)) if save_as.startswith("pay:") and pid.isdigit() else None
+        if p is None:
+            raise FormError("Choose one of your paychecks, Expense or Other income.")
+        day = _payday_near(p, date)
+        if day is None:
+            raise FormError(f"No {p.name} payday within {PAY_WINDOW} days of {_short(date)}. "
+                            "Check the paycheck's schedule, or save it as Other income.")
+        return {"_as": "pay", "paycheck": p, "due": day, "amount": amount, "done_on": date,
+                "note": f"Imported: {description}"[:200]}
     if target == "business":
         kind = r.get("y") or "income"
         if kind not in bz.KINDS:
@@ -186,23 +265,46 @@ def _check(target: str, r: dict[str, str], cats: dict[int, Category]) -> dict:
     return v
 
 
-def _validate(scope: Scope, rows: list[dict[str, str]], cats: dict[int, Category], grid: bool):
+def _validate(scope: Scope, rows: list[dict[str, str]], cats: dict[int, Category], grid: bool,
+              paychecks: dict[int, Paycheck] | None = None):
     """(clean values to save, {row index: error}). Grid rows that are blank are skipped."""
     good, errors = [], {}
+    paydays: dict[tuple[int, dt.date], int] = {}
     for i, r in enumerate(rows):
         if (grid and _is_blank(r)) or (not grid and not r["k"]):
             continue
         try:
-            good.append(_check(scope.target, r, cats))
+            v = _check(scope.target, r, cats, paychecks)
         except FormError as exc:
             errors[i] = str(exc)
+            continue
+        if v.get("_as") == "pay":
+            key = (v["paycheck"].id, v["due"])
+            if key in paydays:
+                errors[i] = (f"Rows {paydays[key] + 1} and {i + 1} are both set to the same payday "
+                             f"({v['paycheck'].name}, {_short(v['due'])}). Untick one.")
+                continue
+            paydays[key] = i
+        good.append(v)
     return good, errors
 
 
 def _save(db: Session, scope: Scope, values: list[dict]) -> None:
     uid = scope.auth.user.id
+    received = _received(db, scope) if any(v.get("_as") == "pay" for v in values) else {}
     for v in values:
-        if scope.target == "business":
+        save_as = v.pop("_as", None)
+        if save_as == "income":
+            db.add(OtherIncome(owner_id=scope.owner_id, **v))
+        elif save_as == "pay":
+            # The same as tapping Received on that payday, with the amount the bank shows.
+            p = v["paycheck"]
+            occ = received.get((p.id, v["due"]))
+            if occ is None:
+                occ = Occurrence(owner_id=scope.owner_id, kind="income", ref_id=p.id, due_date=v["due"])
+                db.add(occ)
+            occ.amount, occ.done_on, occ.note = v["amount"], v["done_on"], v["note"]
+        elif scope.target == "business":
             db.add(BusinessEntry(business_id=scope.acc.id, created_by=uid, **v))
         elif scope.target == "income":
             db.add(OtherIncome(owner_id=scope.owner_id, **v))
@@ -213,7 +315,9 @@ def _save(db: Session, scope: Scope, values: list[dict]) -> None:
 def _editor_ctx(scope: Scope, db: Session, rows: list[dict], mode: str, errors: dict | None = None,
                 notes: dict | None = None, **extra) -> dict:
     cats = _categories(db, scope)
+    save_as = _choices(_paychecks(db, scope)) if scope.target == "expenses" and mode == "review" else []
     return _base_ctx(scope, db, rows=rows, mode=mode, row_errors=errors or {}, notes=notes or {}, categories=cats,
+                     save_as=save_as,
                      tax_choices=tax.CHOICES, lines=LINE_CHOICES, kinds=bz.KINDS,
                      parties=parties(db, scope.acc.id) if scope.acc else [], **extra)
 
@@ -490,6 +594,8 @@ def _initial_rows(db: Session, scope: Scope, d: ImportDraft) -> tuple[list[dict]
     if s.get("amount_mode") != "template":     # bank data: also look for things typed in by hand
         im.match_entered(parsed, [(x.date, x.amount, x.description) for x in existing])
     by_name = {c.name.strip().lower(): c for c in _categories(db, scope)}
+    paychecks = _paychecks(db, scope)
+    received = _received(db, scope) if paychecks else {}
     rows, errors, notes = [], {}, {}
     for i, p in enumerate(parsed):
         v = p.values
@@ -508,6 +614,17 @@ def _initial_rows(db: Session, scope: Scope, d: ImportDraft) -> tuple[list[dict]
                     r["c"] = str(cat.id)
                 else:
                     note = (note + " " if note else "") + f"No category named “{name}”; pick one."
+            r["w"] = "expense"
+            amount = v.get("amount")
+            if paychecks and amount is not None and amount < 0 and v.get("date") and not p.duplicate:
+                pay, day = _guess_paycheck(paychecks, v["date"], -amount, f"{v.get('description', '')} {v.get('notes') or ''}")
+                if pay is not None:
+                    r["w"], r["a"], r["c"] = f"pay:{pay.id}", f"{-amount:.2f}", ""
+                    if (pay.id, day) in received:
+                        r["k"], note = "", f"{pay.name}’s {_short(day)} payday is already marked received."
+                    else:
+                        r["k"] = "" if p.errors else "1"
+                        note = f"Logs {pay.name}’s {_short(day)} payday as received."
         if p.errors:
             errors[i] = f"Line {p.n}: " + "; ".join(p.errors) + ". Fix it or leave it unticked."
         elif note:
@@ -536,24 +653,38 @@ async def review_save(draft_id: int, request: Request, auth: Auth = Depends(read
     form = await request.form(max_fields=MAX_FIELDS)
     rows = _read_rows(form)
     cats = {c.id: c for c in _categories(db, scope)}
-    good, errors = _validate(scope, rows, cats, grid=False)
+    good, errors = _validate(scope, rows, cats, grid=False, paychecks=_paychecks(db, scope))
     if errors or not good:
         msg = _error_summary(errors) if errors else "Tick at least one row to import."
         return render(request, "bulk/rows.html", _editor_ctx(scope, db, rows, "review", errors, draft=d,
                                                              problem=msg), 400)
+    kinds = [v.get("_as") for v in good]
     _save(db, scope, good)
     owner = scope.acc.business.owner_id if scope.acc else scope.owner_id
     for ref in {r["b"][:80] for r in rows if r["k"] and r.get("b")}:
         bidx = _ref_index(scope, ref)
         if db.scalar(select(ImportedRef.id).where(ImportedRef.ref_bidx == bidx)) is None:
             db.add(ImportedRef(user_id=owner, ref_bidx=bidx))
-    total = sum((v["amount"] for v in good), Decimal(0))
     audit(db, "import.saved", request, actor=auth.user,
           detail=f"target={scope.target} count={len(good)}" + (f" business={scope.acc.id}" if scope.acc else ""))
     db.delete(d)
     db.commit()
-    return redirect(scope.back, f"Imported {len(good)} {scope.noun if len(good) != 1 else 'entry'} "
-                                f"(${total:,.2f}).")
+    plain = [v for v, k in zip(good, kinds, strict=True) if k is None]
+    total = sum((v["amount"] for v in plain), Decimal(0))
+    msg = f"Imported {len(plain)} {scope.noun if len(plain) != 1 else 'entry'} (${total:,.2f})" if plain else "Imported"
+    if scope.target == "expenses":
+        msg = (f"Imported {len(plain)} expense{'s' if len(plain) != 1 else ''} (${total:,.2f})" if plain
+               else "Imported")
+        extra = []
+        for kind, word in (("pay", "paycheck"), ("income", "other income")):
+            items = [v for v, k in zip(good, kinds, strict=True) if k == kind]
+            if items:
+                amt = sum((v["amount"] for v in items), Decimal(0))
+                plural = "s" if len(items) != 1 and word == "paycheck" else ""
+                extra.append(f"{len(items)} {word}{plural} (${amt:,.2f})")
+        if extra:
+            msg += (", " if plain else " ") + " and ".join(extra)
+    return redirect(scope.back, msg + ".")
 
 
 @router.post("/import/draft/{draft_id:int}/cancel", dependencies=[Depends(csrf_protect)])
