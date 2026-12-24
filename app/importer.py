@@ -1,4 +1,5 @@
-"""CSV import: templates, reading bank/card exports, column matching, and row clean-up.
+"""CSV and bank statement (OFX/QFX) import: templates, reading bank/card exports, column
+matching, and row clean-up.
 
 Pure functions only: the router stores uploads and turns rows into records.
 Everything is read as text; nothing in a file is ever evaluated.
@@ -7,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import html
 import io
 import re
 from dataclasses import dataclass, field
@@ -113,6 +115,60 @@ def read_csv(data: bytes) -> tuple[list[str], list[list[str]]]:
     if not rows:
         raise FormError("The file has a header row but no entries.")
     return header, rows
+
+
+# ---------------------------------------------------------------- bank statements (OFX / QFX)
+
+# A statement becomes the same header-and-rows shape as a CSV, so it goes through the same review.
+OFX_HEADER = ["Date", "Description", "Amount", "Notes", "Bank ID"]
+OFX_SETTINGS = {"mapping": {"date": 0, "description": 1, "amount": 2, "notes": 3, "ref": 4},
+                "date_fmt": "ymd", "amount_mode": "spend_negative", "auto": "bank"}
+_TXN = re.compile(r"<STMTTRN>(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|</BANKTRANLIST>)", re.S | re.I)
+_ACCT = re.compile(r"<ACCTID>\s*([^<\r\n]+)", re.I)
+
+
+def is_ofx(data: bytes) -> bool:
+    head = data[:4096].lstrip(b"\xef\xbb\xbf \t\r\n").upper()
+    return head.startswith(b"OFXHEADER") or (head.startswith(b"<?XML") and b"OFX" in head) \
+        or head.startswith(b"<OFX>")
+
+
+def _tag(block: str, name: str) -> str:
+    """A value in either style: <NAME>value</NAME> (XML) or <NAME>value (SGML, no closing tag)."""
+    m = re.search(rf"<{name}>([^<]*)", block, re.I)
+    return html.unescape(" ".join(m.group(1).split())) if m else ""
+
+
+def read_ofx(data: bytes) -> tuple[list[str], list[list[str]]]:
+    """Transactions from a bank or card statement file. Amounts keep the bank's sign
+    (negative is money out). Bank ID is the account and the bank's own transaction ID."""
+    if len(data) > MAX_BYTES:
+        raise FormError("Files can be at most 2 MB. Split it into smaller files.")
+    text = data.decode("utf-8", errors="replace") if b"UTF-8" in data[:400].upper() \
+        else data.decode("cp1252", errors="replace")
+    acct = _ACCT.search(text)
+    acct_id = acct.group(1).strip()[-12:] if acct else ""
+    rows = []
+    for m in _TXN.finditer(text):
+        if len(rows) >= MAX_ROWS:
+            raise FormError(f"Files can have at most {MAX_ROWS:,} rows. Download a shorter date range.")
+        b = m.group(1)
+        posted = re.sub(r"\D", "", _tag(b, "DTPOSTED"))[:8]
+        date = f"{posted[:4]}-{posted[4:6]}-{posted[6:8]}" if len(posted) == 8 else ""
+        amount = _tag(b, "TRNAMT").replace(",", "")
+        name, memo = _tag(b, "NAME"), _tag(b, "MEMO")
+        desc = name or memo or _tag(b, "PAYEE") or _tag(b, "TRNTYPE").title()
+        notes = memo if name and memo and memo != name else ""
+        fitid = _tag(b, "FITID")[:60]
+        rows.append([date, desc, amount, notes, f"{acct_id}:{fitid}" if fitid else ""])
+    if not rows:
+        raise FormError("That statement file has no transactions. Download a date range with some activity.")
+    return OFX_HEADER, rows
+
+
+def read_file(data: bytes) -> tuple[list[str], list[list[str]]]:
+    """A bank statement (OFX/QFX) or a CSV."""
+    return read_ofx(data) if is_ofx(data) else read_csv(data)
 
 
 def _norm(h: str) -> str:
@@ -279,6 +335,7 @@ def apply_mapping(target: Target, rows: list[list[str]], mapping: dict[str, int]
             row.errors.append(str(exc))
             v["amount"] = None
         v["notes"] = get("notes")[:1000] or None
+        v["ref"] = get("ref")[:80]
 
         if target.key == "expenses":
             v["category"] = get("category")
@@ -333,10 +390,20 @@ def dup_key(date: dt.date | None, amount, description: str) -> tuple:
     return (date, Decimal(amount).quantize(Decimal("0.01")) if amount is not None else None, " ".join(words[:4]))
 
 
-def mark_duplicates(rows: list[Row], existing: set[tuple]) -> None:
-    """Untick rows already saved, or repeated earlier in the same file."""
+def mark_duplicates(rows: list[Row], existing: set[tuple], known_refs: set[str] = frozenset()) -> None:
+    """Untick rows already saved, already imported from the bank, or repeated in the same file."""
     seen: set[tuple] = set()
+    seen_refs: set[str] = set()
     for row in rows:
+        ref = row.values.get("ref")
+        if ref and ref in known_refs:
+            row.duplicate, row.keep, row.note = True, False, "Already imported from your bank."
+            continue
+        if ref and ref in seen_refs:
+            row.duplicate, row.keep, row.note = True, False, "Same as an earlier row in this file."
+            continue
+        if ref:
+            seen_refs.add(ref)
         if row.values.get("amount") is None or "date" not in row.values:
             continue
         key = dup_key(row.values["date"], row.values["amount"], row.values["description"])
@@ -345,6 +412,32 @@ def mark_duplicates(rows: list[Row], existing: set[tuple]) -> None:
         elif key in seen:
             row.duplicate, row.keep, row.note = True, False, "Same as an earlier row in this file."
         seen.add(key)
+
+
+MATCH_DAYS = 3
+
+
+def match_entered(rows: list[Row], entered: list[tuple[dt.date, Decimal, str]]) -> None:
+    """Untick bank rows that are probably something already typed in by hand: same amount,
+    posted within a few days (banks post a day or more after the purchase). Each saved entry
+    matches at most one row."""
+    pool = sorted(entered, key=lambda e: e[0])
+    used: set[int] = set()
+    for row in rows:
+        v = row.values
+        if row.duplicate or not row.keep or v.get("amount") is None or not v.get("date"):
+            continue
+        amount = Decimal(v["amount"]).quantize(Decimal("0.01"))
+        best = None
+        for i, (d, a, desc) in enumerate(pool):
+            if i in used or Decimal(a).quantize(Decimal("0.01")) != amount:
+                continue
+            gap = abs((d - v["date"]).days)
+            if gap <= MATCH_DAYS and (best is None or gap < best[0]):
+                best = (gap, i, d, desc)
+        if best:
+            used.add(best[1])
+            row.keep, row.note = False, f"Might already be entered as “{best[3]}” on {best[2]:%b} {best[2].day}."
 
 
 def template_csv(target: Target) -> bytes:

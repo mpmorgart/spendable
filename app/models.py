@@ -451,6 +451,18 @@ class ImportDraft(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
+class ImportedRef(Base):
+    """A bank transaction already imported, so an overlapping statement doesn't bring it in twice.
+
+    Only a keyed hash of where it went and the bank's own ID is stored."""
+
+    __tablename__ = "imported_refs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ref_bidx: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class ImportProfile(Base):
     """Remembered column matching for one bank's export layout (identified by a keyed hash of its headers)."""
 
