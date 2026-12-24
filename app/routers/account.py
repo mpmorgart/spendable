@@ -48,6 +48,7 @@ def account_page(request: Request, auth: Auth = Depends(current_auth), db: Sessi
         "sessions": sessions, "shares": shares, "timezones": TIMEZONES,
         "current_hash": auth.session.token_hash,
         "require_2fa": get_settings().require_2fa_for_all,
+        "base_url": get_settings().base_url.rstrip("/"),
         "push_devices": list(db.scalars(select(PushSubscription).where(PushSubscription.user_id == auth.user.id))),
         "passkeys": sorted(db.scalars(select(Passkey).where(Passkey.user_id == auth.user.id)),
                            key=lambda p: p.created_at),

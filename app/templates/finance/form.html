@@ -11,6 +11,7 @@
     </div>
     {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if spec.key == 'transactions' and not obj %}{% include "_scan.html" %}{% endif %}
     <div class="group">
     {% for f in spec.fields %}
       {% set v = values.get(f.name) %}
