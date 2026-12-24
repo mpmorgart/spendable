@@ -23,7 +23,16 @@ from .. import importer as im
 from .. import tax
 from ..crypto import keyring
 from ..db import get_db
-from ..models import BusinessEntry, Category, ImportDraft, ImportProfile, OtherIncome, Transaction, utcnow
+from ..models import (
+    BusinessEntry,
+    Category,
+    ImportDraft,
+    ImportedRef,
+    ImportProfile,
+    OtherIncome,
+    Transaction,
+    utcnow,
+)
 from ..permissions import FINANCE_READ
 from ..security import Auth, Ledger, audit, csrf_protect, require, resolve_ledger
 from ..web import FormError, clean_text, parse_date, parse_money, redirect, render
@@ -115,8 +124,8 @@ def _base_ctx(scope: Scope, db: Session, **extra) -> dict[str, Any]:
 # The row editor (grid and review)
 # --------------------------------------------------------------------------
 # Form names per row i: k keep, d date, s description, a amount, c category, l line, t tags,
-# n notes, y type, p party, st status, po paid on.
-FIELDS = ("d", "s", "a", "c", "l", "t", "n", "y", "p", "st", "po")
+# n notes, y type, p party, st status, po paid on, b bank transaction ID (statements).
+FIELDS = ("d", "s", "a", "c", "l", "t", "n", "y", "p", "st", "po", "b")
 
 
 def _blank(target: str, kind: str, today: dt.date) -> dict[str, str]:
@@ -278,15 +287,15 @@ async def _upload(request: Request, scope: Scope, db: Session):
     form = await request.form()
     upload = form.get("file")
     if upload is None or isinstance(upload, str) or not upload.filename:
-        return _upload_page(request, scope, db, "Choose a CSV file to upload.", 400)
+        return _upload_page(request, scope, db, "Choose a CSV or bank statement file to upload.", 400)
     data = await upload.read(im.MAX_BYTES + 1)
     try:
-        header, _ = im.read_csv(data)
+        header, _ = im.read_file(data)
     except FormError as exc:
         return _upload_page(request, scope, db, str(exc), 400)
     _purge(db, scope.auth.user.id)
     filename = (upload.filename or "upload.csv").replace("\\", "/").rsplit("/", 1)[-1][:120]
-    settings = _known_settings(db, scope, header)
+    settings = im.OFX_SETTINGS if im.is_ofx(data) else _known_settings(db, scope, header)
     draft = ImportDraft(user_id=scope.auth.user.id, target=scope.target, business_id=scope.acc.id if scope.acc else None,
                         ledger_id=scope.owner_id, filename=filename, data=data,
                         settings=json.dumps(settings) if settings else None)
@@ -399,8 +408,10 @@ def _map_ctx(scope: Scope, db: Session, d: ImportDraft, header: list[str], rows:
 @router.get("/import/draft/{draft_id:int}/map")
 def map_page(draft_id: int, request: Request, auth: Auth = Depends(read_auth), db: Session = Depends(get_db)):
     d, scope = _draft(db, auth, draft_id)
-    header, rows = im.read_csv(d.data)
     s = _settings(d)
+    if s.get("auto") == "bank":                 # statements need no column matching
+        return redirect(f"/import/draft/{d.id}")
+    header, rows = im.read_csv(d.data)
     if s.get("amount_mode") == "template":
         s = {}
     return render(request, "bulk/map.html", _map_ctx(scope, db, d, header, rows, s))
@@ -409,6 +420,8 @@ def map_page(draft_id: int, request: Request, auth: Auth = Depends(read_auth), d
 @router.post("/import/draft/{draft_id:int}/map", dependencies=[Depends(csrf_protect)])
 async def map_save(draft_id: int, request: Request, auth: Auth = Depends(read_auth), db: Session = Depends(get_db)):
     d, scope = _draft(db, auth, draft_id)
+    if _settings(d).get("auto") == "bank":
+        return redirect(f"/import/draft/{d.id}")
     header, rows = im.read_csv(d.data)
     form = await request.form()
     mapping: dict[str, int] = {}
@@ -443,23 +456,39 @@ async def map_save(draft_id: int, request: Request, auth: Auth = Depends(read_au
     return redirect(f"/import/draft/{d.id}")
 
 
-def _existing_keys(db: Session, scope: Scope) -> set[tuple]:
+def _existing(db: Session, scope: Scope) -> list:
     if scope.target == "business":
-        items = db.scalars(select(BusinessEntry).where(BusinessEntry.business_id == scope.acc.id))
-    elif scope.target == "income":
-        items = db.scalars(select(OtherIncome).where(OtherIncome.owner_id == scope.owner_id))
-    else:
-        items = db.scalars(select(Transaction).where(Transaction.owner_id == scope.owner_id))
-    return {im.dup_key(x.date, x.amount, x.description) for x in items}
+        return list(db.scalars(select(BusinessEntry).where(BusinessEntry.business_id == scope.acc.id)))
+    if scope.target == "income":
+        return list(db.scalars(select(OtherIncome).where(OtherIncome.owner_id == scope.owner_id)))
+    return list(db.scalars(select(Transaction).where(Transaction.owner_id == scope.owner_id)))
+
+
+def _ref_index(scope: Scope, ref: str) -> str:
+    """Keyed hash of where a bank transaction went and its bank ID."""
+    where = f"business:{scope.acc.id}" if scope.acc else f"{scope.target}:{scope.owner_id}"
+    return keyring().blind_index(f"{where}|{ref}", "import.ref")
+
+
+def _known_refs(db: Session, scope: Scope, refs: list[str]) -> set[str]:
+    by_index = {_ref_index(scope, r): r for r in refs if r}
+    if not by_index:
+        return set()
+    found = db.scalars(select(ImportedRef.ref_bidx).where(ImportedRef.ref_bidx.in_(list(by_index))))
+    return {by_index[b] for b in found}
 
 
 def _initial_rows(db: Session, scope: Scope, d: ImportDraft) -> tuple[list[dict], dict, dict, dict]:
     """Rows for the review page from the file: (rows, errors, notes, counts)."""
     s = _settings(d)
-    _, raw = im.read_csv(d.data)
+    _, raw = im.read_file(d.data)
     parsed = im.apply_mapping(scope.spec, raw, {k: int(v) for k, v in s["mapping"].items()},
                               s.get("date_fmt", "mdy"), s.get("amount_mode", "template"))
-    im.mark_duplicates(parsed, _existing_keys(db, scope))
+    existing = _existing(db, scope)
+    im.mark_duplicates(parsed, {im.dup_key(x.date, x.amount, x.description) for x in existing},
+                       _known_refs(db, scope, [p.values.get("ref", "") for p in parsed]))
+    if s.get("amount_mode") != "template":     # bank data: also look for things typed in by hand
+        im.match_entered(parsed, [(x.date, x.amount, x.description) for x in existing])
     by_name = {c.name.strip().lower(): c for c in _categories(db, scope)}
     rows, errors, notes = [], {}, {}
     for i, p in enumerate(parsed):
@@ -468,7 +497,7 @@ def _initial_rows(db: Session, scope: Scope, d: ImportDraft) -> tuple[list[dict]
              "s": v.get("description", ""), "a": f"{v['amount']:.2f}" if v.get("amount") is not None else "",
              "n": v.get("notes") or "", "l": v.get("tax_line") or "", "t": "", "c": "",
              "y": v.get("kind", ""), "p": v.get("party") or "", "st": v.get("status") or "paid",
-             "po": v["paid_on"].isoformat() if v.get("paid_on") else ""}
+             "po": v["paid_on"].isoformat() if v.get("paid_on") else "", "b": v.get("ref") or ""}
         note = p.note
         if scope.target == "expenses":
             r["t"] = v.get("tags", "")
@@ -513,6 +542,11 @@ async def review_save(draft_id: int, request: Request, auth: Auth = Depends(read
         return render(request, "bulk/rows.html", _editor_ctx(scope, db, rows, "review", errors, draft=d,
                                                              problem=msg), 400)
     _save(db, scope, good)
+    owner = scope.acc.business.owner_id if scope.acc else scope.owner_id
+    for ref in {r["b"][:80] for r in rows if r["k"] and r.get("b")}:
+        bidx = _ref_index(scope, ref)
+        if db.scalar(select(ImportedRef.id).where(ImportedRef.ref_bidx == bidx)) is None:
+            db.add(ImportedRef(user_id=owner, ref_bidx=bidx))
     total = sum((v["amount"] for v in good), Decimal(0))
     audit(db, "import.saved", request, actor=auth.user,
           detail=f"target={scope.target} count={len(good)}" + (f" business={scope.acc.id}" if scope.acc else ""))

@@ -142,6 +142,31 @@ def csrf_for(token: str) -> str:
     return keyring().blind_index(token, "csrf")
 
 
+def mask_csrf(token: str) -> str:
+    """A fresh-looking copy of a CSRF token for each page.
+
+    Pages are compressed, so a token that is the same on every page could be guessed a
+    character at a time from response sizes (the BREACH attack). XOR-ing it with a new
+    random pad each time makes it look different on every page while staying checkable."""
+    raw = token.encode()
+    pad = secrets.token_bytes(len(raw))
+    return pad.hex() + bytes(a ^ b for a, b in zip(raw, pad, strict=True)).hex()
+
+
+def csrf_matches(expected: str, submitted: str) -> bool:
+    """True if the submitted token (masked, or plain) is the expected one."""
+    if not expected or not submitted:
+        return False
+    if len(submitted) == 4 * len(expected):
+        try:
+            data = bytes.fromhex(submitted)
+        except ValueError:
+            return False
+        half = len(data) // 2
+        submitted = bytes(a ^ b for a, b in zip(data[half:], data[:half], strict=True)).decode("latin-1")
+    return hmac.compare_digest(expected.encode(), submitted.encode("latin-1", "replace"))
+
+
 def create_session(db: Session, user: User, request: Request, pending_2fa: bool) -> str:
     s = get_settings()
     token = secrets.token_urlsafe(32)
@@ -277,7 +302,7 @@ async def csrf_protect(request: Request, csrf_token: str = Form("")) -> None:
     """Validate the CSRF token on state-changing requests."""
     token = request.cookies.get(SESSION_COOKIE, "")
     expected = csrf_for(token) if token else ""
-    if not token or not csrf_token or not hmac.compare_digest(expected, csrf_token):
+    if not token or not csrf_matches(expected, csrf_token):
         raise HTTPException(status_code=400, detail="Invalid or missing CSRF token. Reload the page and try again.")
 
 

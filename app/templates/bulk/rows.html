@@ -1,6 +1,6 @@
 {% extends "bulk/_frame.html" %}
 {% block title %}{{ 'Review import' if mode == 'review' else 'Add several' }} · {{ spec.title }}{% endblock %}
-{% block head %}{{ super() }}<script src="/static/bulk.js" defer></script>{% endblock %}
+{% block head %}{{ super() }}<script src="{{ asset('bulk.js') }}" defer></script>{% endblock %}
 {% set review = mode == 'review' %}
 {% set t = scope.target %}
 {% block page %}
@@ -18,8 +18,8 @@
 
 {% if problem %}<div class="flash error" role="alert"><p>{{ problem }}</p></div>{% endif %}
 {% if review and counts %}
-<p class="bulk-summary">{{ counts.rows }} row{{ 's' if counts.rows != 1 }} read · {{ counts.kept }} ticked{% if counts.dups %} · {{ counts.dups }} look{{ 's' if counts.dups == 1 }} already saved{% endif %}{% if counts.bad %} · {{ counts.bad }} couldn't be read{% endif %}{% if auto == 'remembered' %} · columns matched like last time{% endif %}
-  {% if auto != 'template' %}· <a class="link" href="/import/draft/{{ draft.id }}/map">Change column matching</a>{% endif %}</p>
+<p class="bulk-summary">{{ counts.rows }} row{{ 's' if counts.rows != 1 }} read · {{ counts.kept }} ticked{% if counts.dups %} · {{ counts.dups }} look{{ 's' if counts.dups == 1 }} already saved{% endif %}{% if counts.bad %} · {{ counts.bad }} couldn't be read{% endif %}{% if auto == 'remembered' %} · columns matched like last time{% elif auto == 'bank' %} · from your bank's statement{% endif %}
+  {% if auto not in ('template', 'bank') %}· <a class="link" href="/import/draft/{{ draft.id }}/map">Change column matching</a>{% endif %}</p>
 {% endif %}
 
 <form method="post" action="{{ ('/import/draft/' ~ draft.id) if review else scope.grid_url }}" class="bulk-form" id="bulk-form" {% if review %}data-confirm="Import the ticked rows?"{% endif %}>
@@ -64,6 +64,7 @@
       <label class="bk"><span class="bl">Status</span><select name="st{{ i }}" data-keep><option value="paid" {% if r.st != 'pending' %}selected{% endif %}>Paid</option><option value="pending" {% if r.st == 'pending' %}selected{% endif %}>Waiting</option></select></label>
       <input type="hidden" name="po{{ i }}" value="{{ r.po }}">
       {% endif %}
+      {% if r.b %}<input type="hidden" name="b{{ i }}" value="{{ r.b }}">{% endif %}
       {% if row_errors[i] %}<p class="bulk-msg err" role="alert">{{ row_errors[i] }}</p>{% elif notes[i] %}<p class="bulk-msg">{{ notes[i] }}</p>{% endif %}
     </div>
     {% endfor %}

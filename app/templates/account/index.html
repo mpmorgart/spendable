@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
 {% block title %}Account{% endblock %}
-{% block head %}<script src="/static/passkey.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ asset('passkey.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div class="profile-head">
   <span class="avatar xl">{{ user.display_name[:1] | upper }}</span>
@@ -71,6 +71,19 @@
     <button type="submit" class="btn">{{ ui.icon('bell') }}<span>Send a test notification</span></button>
   </form>
   {% endif %}
+</div>
+
+<div id="quick-add">
+  <h2 class="section-title">Quick add on iPhone</h2>
+  <p class="cell-help">Add an expense in one tap from your Home Screen, the Action button, or by asking Siri. iPhone doesn't let web apps add their own long-press menu (Android and computers get one automatically), so this uses Apple's free Shortcuts app.</p>
+  <ol class="steps">
+    <li>Open <strong>Shortcuts</strong>, tap <strong>+</strong>, then <strong>Add Action</strong> and choose <strong>Open URLs</strong>.</li>
+    <li>For the URL, type <code class="copyable">{{ base_url }}/transactions/new</code><br>
+      For a business expense use <code class="copyable">{{ base_url }}/quick/business-expense</code></li>
+    <li>Name it <strong>Add expense</strong>. Tap the name, then <strong>Add to Home Screen</strong>.</li>
+    <li>Optional: say <em>“Hey Siri, add expense”</em>, or set it in <strong>Settings › Action Button › Shortcut</strong>.</li>
+  </ol>
+  <p class="cell-help">The link opens in Safari, which keeps its own sign-in, separate from the Home Screen app. Sign in there once; with Face ID set up, that's a single look.</p>
 </div>
 
 <div>

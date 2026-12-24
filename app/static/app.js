@@ -451,6 +451,52 @@
     }
   });
 
+  /* ---------------- Scan a receipt ---------------- */
+  // The photo is read on our own server; the answers only fill in the form for you to check.
+  document.addEventListener('change', async (e) => {
+    const input = e.target.closest('input[data-scan]');
+    if (!input || !input.files || !input.files[0]) return;
+    const form = input.form;
+    const box = input.closest('[data-scan-box]');
+    const msg = $('[data-scan-msg]', box);
+    const say = (text, bad) => { msg.textContent = text; msg.classList.toggle('bad', !!bad); };
+    // Keep the photo as the receipt when the form is saved.
+    const rec = $('input[type=file][name=receipt]', form);
+    if (rec) {
+      try { rec.files = input.files; } catch (err) { rec.removeAttribute('name'); input.name = 'receipt'; }
+    } else { input.name = 'receipt'; }
+    if (!navigator.onLine) { say("You're offline, so the receipt can't be read now. Fill it in by hand; the photo is attached."); return; }
+    box.classList.add('busy');
+    say('Reading the receipt…');
+    try {
+      const body = new FormData();
+      body.append('csrf_token', $('input[name=csrf_token]', form).value);
+      body.append('receipt', input.files[0]);
+      const res = await fetch('/receipts/scan', { method: 'POST', body, credentials: 'same-origin' });
+      if (isLogin(res.url)) { location.href = '/login'; return; }
+      const data = await res.json();
+      if (!res.ok) { say(data.error || "That receipt couldn't be read.", true); return; }
+      const set = (name, value, onlyIfEmpty) => {
+        const el = $(`[name=${name}]`, form);
+        if (!el || !value || (onlyIfEmpty && el.value.trim())) return;
+        el.value = value;
+        el.classList.add('filled');
+        setTimeout(() => el.classList.remove('filled'), 2400);
+      };
+      set('amount', data.amount, false);
+      set('date', data.date, false);
+      set('description', data.vendor, true);
+      set('party', data.vendor, true);
+      say(data.found ? 'Filled in from the receipt. Check the amount and date, then save.'
+        : "Couldn't make out this receipt. Fill it in by hand; the photo is still attached.", !data.found);
+      if (data.found) $('[name=amount]', form)?.focus({ preventScroll: true });
+    } catch (err) {
+      say("Couldn't reach the server to read it. Fill it in by hand; the photo is still attached.", true);
+    } finally {
+      box.classList.remove('busy');
+    }
+  });
+
   /* ---------------- iPhone touches ---------------- */
   // Large title: show the small toolbar title once the page heading scrolls under it.
   function largeTitle() {

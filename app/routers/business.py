@@ -173,6 +173,19 @@ def logo(business_id: int, auth: Auth = Depends(read_auth), db: Session = Depend
 # --------------------------------------------------------------------------
 # All businesses
 # --------------------------------------------------------------------------
+@router.get("/quick/business-expense")
+def quick_expense(auth: Auth = Depends(read_auth), db: Session = Depends(get_db)):
+    """Home Screen shortcut: straight to a new business expense when there's only one place for it."""
+    own, shared = visible_businesses(db, auth.user)
+    if not own and not shared:
+        return redirect("/business/new")
+    writable = [a for a in (_access(db, auth, b.id) for b in [b for b in own if b.active] + [b for b, _ in shared])
+                if a.can_write]
+    if len(writable) == 1:
+        return redirect(f"/business/{writable[0].id}/entries/new?kind=expense")
+    return redirect("/business")
+
+
 @router.get("/business")
 def index(request: Request, auth: Auth = Depends(read_auth), db: Session = Depends(get_db)):
     today = today_for(auth)
