@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Schedule C summary {{ r.year }}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="{{ asset('style.css') }}">
 </head>
 <body class="print-doc">
 <main>
@@ -50,6 +50,6 @@
   {% endif %}
   <p class="fine">Cash basis: expenses count in the year paid. Business meals counted at 50%. Prepared from your own records in Spendable; this is a bookkeeping aid, not tax advice.</p>
 </main>
-<script src="/static/print.js" defer></script>
+<script src="{{ asset('print.js') }}" defer></script>
 </body>
 </html>

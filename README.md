@@ -24,6 +24,8 @@ still spend.
 - **Debts**: balance, APR, minimum and extra payment. Shows the payoff date per debt, and compares avalanche and snowball payoff strategies.
 - **Budget categories (envelopes)**: a fixed amount per paycheck or a percentage of income, marked as *spending* or *savings*.
 - **Expenses**: log spending against categories. Negative amounts are refunds. Add tags, notes and receipt photos (JPEG, PNG, HEIC, WebP or PDF, stored encrypted). Split one purchase across up to four categories. Search by description, notes, tags or amount.
+- **Scan a receipt**: on a new expense (personal or business), tap **Scan a receipt** and take a photo. Spendable reads the amount, date and store on your own server (Tesseract, no outside service), fills them in for you to check, and keeps the photo as the receipt.
+- **Quick add**: long-press the app icon for **Add expense** or **Add business expense** (Android, and Chrome or Edge on a computer). On iPhone, the Account page shows how to make the same buttons with Apple's Shortcuts app, Siri or the Action button.
 - **Variable paychecks and paid tracking**: mark bills and debt payments as paid, and log what a variable paycheck actually came to. Unpaid bills from earlier periods are flagged.
 - **Rollover envelopes**: leftover money in a category carries into the next pay period, or is swept into a linked savings goal.
 - **Available to spend** = this period's income − bills − debt payments − savings − what you've already spent, plus a per-day allowance.
@@ -82,7 +84,7 @@ still spend.
 **Users and access control**
 - Role-based permissions (13 permissions), with built-in roles: **Administrator**, **User Manager**, **Member**, **Read Only**. Administrators can create custom roles.
 - **Ledger sharing**: a user can give another user *view only* or *can edit* access to their finances, for a partner or accountant.
-- Admins can create, edit, disable, unlock or delete users, reset passwords and 2FA, and sign users out of every session.
+- Admins can create, edit, disable, unlock or delete users, reset passwords, 2FA and passkeys, and sign users out of every session.
 - Escalation guards:
   - You can only manage users whose permissions are a subset of yours.
   - You can only assign roles and grant permissions you already hold.
@@ -98,6 +100,7 @@ still spend.
 | **Lookups** | Emails are found through an HMAC-SHA256 "blind index", so the database never sees a plaintext email. |
 | **Passwords** | Argon2id (64 MiB, t=3). Strength policy enforced. Login timing is the same whether or not the account exists. |
 | **2FA** | TOTP (any authenticator app) with replay protection. Can be required for everyone. |
+| **Passkeys (Face ID)** | Sign in with Face ID, Touch ID or a security key (WebAuthn). A passkey counts as both factors, so it replaces the password and 2FA code; it can't be phished. Adding one needs your password. User verification is always required. Challenges are single use, stored only as a hash, and expire in 5 minutes. Spendable stores only the public key (encrypted). Admins can remove a user's passkeys. |
 | **Brute force** | Per-account lockout (5 failures → 15 min) plus per-IP rate limiting. |
 | **Sessions** | Random 256-bit tokens, stored only as SHA-256 hashes. 30-minute idle timeout and 12-hour maximum. Users can see and revoke their sessions. Changing a password, resetting it, or changing a role signs out other sessions. |
 | **Web** | CSRF tokens on every form. `HttpOnly`, `Secure`, `SameSite=Strict` cookies. Strict Content-Security-Policy with no inline or third-party scripts. HSTS, `X-Frame-Options: DENY`, `no-store` caching. |
@@ -145,6 +148,7 @@ docker compose logs app | grep -A2 "setup token"
 Open `https://your-domain/setup` and enter the token to create the Administrator account. The token stops working once the admin exists. After that:
 
 1. Turn on two-factor authentication under **Account**.
+1. On your iPhone, open Spendable in Safari, tap Share, then **Add to Home Screen**. Then add **Face ID** under **Account** to sign in with a look. Passkeys only work at the HTTPS address in `FT_BASE_URL` (for example `https://spendable.example.com`), not through a local IP address.
 2. Add other people under **Users**. Each gets a temporary password that must be changed at first sign-in.
 3. Each person adds their paychecks, bills, debts and categories, and turns on the daily email under **Account**.
 

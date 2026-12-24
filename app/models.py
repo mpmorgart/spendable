@@ -83,6 +83,33 @@ class User(Base):
         return perm in self.permissions
 
 
+class Passkey(Base):
+    """A WebAuthn credential (Face ID, Touch ID, a security key). Looked up by a keyed hash of its id."""
+
+    __tablename__ = "passkeys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cred_bidx: Mapped[str] = mapped_column(String(64), unique=True)
+    credential_id: Mapped[bytes] = mapped_column(EncryptedBlob("passkeys.credential_id"))
+    public_key: Mapped[bytes] = mapped_column(EncryptedBlob("passkeys.public_key"))
+    sign_count: Mapped[int] = mapped_column(EncryptedInt("passkeys.sign_count"))
+    transports: Mapped[str | None] = mapped_column(EncryptedString("passkeys.transports"))  # comma-separated
+    name: Mapped[str] = mapped_column(EncryptedString("passkeys.name"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
+class AuthChallenge(Base):
+    """A single-use WebAuthn challenge, stored as a hash and deleted when used or after 5 minutes."""
+
+    __tablename__ = "auth_challenges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    purpose: Mapped[str] = mapped_column(String(16))  # register | login
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
 class UserSession(Base):
     __tablename__ = "sessions"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -422,6 +449,18 @@ class ImportDraft(Base):
     data: Mapped[bytes] = mapped_column(EncryptedBlob("import_drafts.data"), deferred=True)
     settings: Mapped[str | None] = mapped_column(EncryptedString("import_drafts.settings"))  # JSON: mapping etc.
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class ImportedRef(Base):
+    """A bank transaction already imported, so an overlapping statement doesn't bring it in twice.
+
+    Only a keyed hash of where it went and the bank's own ID is stored."""
+
+    __tablename__ = "imported_refs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ref_bidx: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class ImportProfile(Base):

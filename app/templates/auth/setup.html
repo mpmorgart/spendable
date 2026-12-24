@@ -4,7 +4,7 @@
 {% block mainclass %}auth{% endblock %}
 {% block content %}
 <div class="auth-card wide">
-  <div class="app-icon"><img src="/static/icons/mark.svg" alt=""></div>
+  <div class="app-icon"><img src="{{ asset('icons/mark.svg') }}" alt=""></div>
   <h1>Welcome to {{ app_name() }}</h1>
   <p class="muted">Create the administrator account. The one-time setup token is in the server logs: <code>docker compose logs app</code></p>
   <form method="post" action="/setup" class="form">

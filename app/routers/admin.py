@@ -20,7 +20,7 @@ from ..config import get_settings
 from ..crypto import email_index
 from ..db import get_db
 from ..emailer import send_email, smtp_configured
-from ..models import AuditLog, Role, User, UserSession, utcnow
+from ..models import AuditLog, Passkey, Role, User, UserSession, utcnow
 from ..permissions import (
     ADMIN_ROLE,
     ALL_PERMISSIONS,
@@ -145,6 +145,7 @@ def edit_user(user_id: int, request: Request, auth: Auth = Depends(require(USERS
         UserSession.user_id == target.id, UserSession.pending_2fa.is_(False))))
     return render(request, "admin/user_form.html", {
         "target": target, "roles": _assignable_roles(db, auth.user), "sessions": sessions,
+        "passkeys": list(db.scalars(select(Passkey).where(Passkey.user_id == target.id))),
         "can_assign": auth.user.can(USERS_ASSIGN_ROLE),
         "manageable": _can_manage(auth.user, target) and target.id != auth.user.id,
     })
@@ -255,6 +256,21 @@ def reset_2fa(user_id: int, request: Request, auth: Auth = Depends(require(USERS
     audit(db, "user.2fa_reset", request, actor=auth.user, target_user_id=target.id)
     db.commit()
     return redirect(f"/admin/users/{user_id}", "Two-factor authentication reset.")
+
+
+@router.post("/users/{user_id}/reset-passkeys", dependencies=[Depends(csrf_protect)])
+def reset_passkeys(user_id: int, request: Request, auth: Auth = Depends(require(USERS_RESET)),
+                   db: Session = Depends(get_db)):
+    """For a lost or stolen phone: every passkey stops working and the user is signed out everywhere."""
+    target = _target(db, auth.user, user_id)
+    n = 0
+    for pk in db.scalars(select(Passkey).where(Passkey.user_id == target.id)):
+        db.delete(pk)
+        n += 1
+    end_user_sessions(db, target.id)
+    audit(db, "user.passkeys_reset", request, actor=auth.user, target_user_id=target.id, detail=f"removed={n}")
+    db.commit()
+    return redirect(f"/admin/users/{user_id}", f"Removed {n} passkey{'s' if n != 1 else ''} and signed them out.")
 
 
 @router.post("/users/{user_id}/delete", dependencies=[Depends(csrf_protect)])

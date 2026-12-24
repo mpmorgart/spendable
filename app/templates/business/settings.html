@@ -2,7 +2,7 @@
 {% import "_ui.html" as ui %}
 {% import "business/_biz.html" as bz %}
 {% block title %}{{ biz.name ~ ' settings' if biz else 'New business' }}{% endblock %}
-{% block head %}{% include "business/_head.html" %}<script src="/static/business.js" defer></script>{% endblock %}
+{% block head %}{% include "business/_head.html" %}<script src="{{ asset('business.js') }}" defer></script>{% endblock %}
 {% block bodyclass %}{% if biz %}biz-theme{% endif %}{% endblock %}
 {% block content %}
 {% if biz %}{{ bz.header(biz, acc, tab, others) }}{% else %}

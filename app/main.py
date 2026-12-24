@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 
 from .config import get_settings
 from .db import SessionLocal
@@ -31,7 +32,7 @@ from .routers import (
 )
 from .security import LoginRequired, PasswordChangeRequired, TwoFactorSetupRequired
 from .startup import init_db
-from .web import render
+from .web import asset_version, render
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -58,6 +59,20 @@ app.include_router(tax.router)
 app.include_router(business.router)
 app.include_router(bulk.router)
 app.include_router(recurring.router)
+
+class Compress(GZipMiddleware):
+    """Gzip pages, data and app files (often 5-8x smaller on a phone connection).
+
+    Never the live-update stream, which must reach the browser as each event happens."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == "/api/events":
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+app.add_middleware(Compress, minimum_size=1024, compresslevel=6)
 
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
@@ -90,7 +105,16 @@ async def security_headers(request: Request, call_next):
     h["Referrer-Policy"] = "no-referrer"
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
-    if not request.url.path.startswith("/static") and "cache-control" not in h:
+    path = request.url.path
+    if path.startswith("/static/"):
+        # A link carrying the file's current fingerprint never changes, so keep it a year.
+        # Anything else (no or an old fingerprint) is checked with the server each time.
+        v = request.query_params.get("v")
+        if v and response.status_code == 200 and v == asset_version(path[len("/static/"):]):
+            h["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            h["Cache-Control"] = "no-cache"
+    elif "cache-control" not in h:
         h["Cache-Control"] = "no-store"
     if get_settings().secure_cookies:
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
@@ -140,6 +164,14 @@ def manifest():
             {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
             {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        # Long-press the app icon (Android, and Chrome or Edge on a computer). iPhone doesn't
+        # offer these for web apps; the Account page explains the Shortcuts app instead.
+        "shortcuts": [
+            {"name": "Add expense", "short_name": "Expense", "url": "/transactions/new",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+            {"name": "Add business expense", "short_name": "Business", "url": "/quick/business-expense",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
         ],
     }, media_type="application/manifest+json")
 

@@ -18,17 +18,17 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="rendered-at" content="{{ rendered_at() }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+  <link rel="icon" type="image/svg+xml" href="{{ asset('icons/icon.svg') }}">
   <title>{% block title %}{% endblock %}{% if self.title() %} · {% endif %}{{ app_name() }}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="{{ asset('style.css') }}">
   {% block head %}{% endblock %}
-  <script src="/static/app.js" defer></script>
+  <script src="{{ asset('app.js') }}" defer></script>
 </head>
 <body class="{% if user %}has-chrome{% else %}bare{% endif %} {% block bodyclass %}{% endblock %}" {% if ledger %}data-live{% endif %}>
 {% if user %}
 <aside class="sidebar" aria-label="Main">
-  <a class="brand" href="/"><span class="brand-mark"><img src="/static/icons/mark.svg" alt=""></span><span>{{ app_name() }}</span></a>
+  <a class="brand" href="/"><span class="brand-mark"><img src="{{ asset('icons/mark.svg') }}" alt=""></span><span>{{ app_name() }}</span></a>
   {% if user.can('finance.read') %}
   <nav class="nav-group">
     {{ nav('/', 'summary', 'Summary') }}
@@ -92,6 +92,9 @@
     {% if ledger %}<span class="live" id="live" title="Updates appear automatically"><span class="live-dot"></span><span class="live-text">Live</span></span>{% endif %}
   </header>
   <div class="offline-banner" id="offline-banner" role="status" hidden>You're offline. Showing what was saved on <span class="ob-time">this device</span>. New expenses are kept and sent when you're back online.</div>
+  <div class="banner install-hint" id="install-hint" hidden>{{ ui.icon('faceid') }}
+    <p><strong>Use Spendable like an app.</strong> Tap Share {{ ui.icon('ios-share', 'share') }} below, then <strong>Add to Home Screen</strong>. Then add Face ID on your <a href="/account#passkeys">Account</a> page to sign in with a look.</p>
+    <button type="button" class="link" data-dismiss-install>Not now</button></div>
   {% if ledger and not ledger.is_own %}
   <div class="banner">{{ ui.icon('share') }} You're viewing <strong>{{ ledger.owner.display_name }}</strong>'s finances{% if not ledger.can_write %} · view only{% endif %}</div>
   {% endif %}

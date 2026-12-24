@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
 {% block title %}Account{% endblock %}
+{% block head %}<script src="{{ asset('passkey.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div class="profile-head">
   <span class="avatar xl">{{ user.display_name[:1] | upper }}</span>
@@ -72,6 +73,19 @@
   {% endif %}
 </div>
 
+<div id="quick-add">
+  <h2 class="section-title">Quick add on iPhone</h2>
+  <p class="cell-help">Add an expense in one tap from your Home Screen, the Action button, or by asking Siri. iPhone doesn't let web apps add their own long-press menu (Android and computers get one automatically), so this uses Apple's free Shortcuts app.</p>
+  <ol class="steps">
+    <li>Open <strong>Shortcuts</strong>, tap <strong>+</strong>, then <strong>Add Action</strong> and choose <strong>Open URLs</strong>.</li>
+    <li>For the URL, type <code class="copyable">{{ base_url }}/transactions/new</code><br>
+      For a business expense use <code class="copyable">{{ base_url }}/quick/business-expense</code></li>
+    <li>Name it <strong>Add expense</strong>. Tap the name, then <strong>Add to Home Screen</strong>.</li>
+    <li>Optional: say <em>“Hey Siri, add expense”</em>, or set it in <strong>Settings › Action Button › Shortcut</strong>.</li>
+  </ol>
+  <p class="cell-help">The link opens in Safari, which keeps its own sign-in, separate from the Home Screen app. Sign in there once; with Face ID set up, that's a single look.</p>
+</div>
+
 <div>
   <h2 class="section-title">Security</h2>
   <div class="list">
@@ -82,6 +96,29 @@
     <a class="row" href="/account/2fa"><span class="row-icon warn">{{ ui.icon('roles') }}</span><span class="row-main"><span class="row-title">Two-factor authentication</span><span class="row-sub">Off · recommended</span></span>{{ ui.icon('chevron','chev') }}</a>
     {% endif %}
   </div>
+  <h3 class="group-title" id="passkeys">Face ID and passkeys</h3>
+  <p class="cell-help">Sign in with one look instead of your password and code. A passkey stays on your device (and syncs through iCloud Keychain to your other Apple devices); Spendable only keeps a public key.</p>
+  {% if passkeys %}
+  <div class="list">
+    {% for p in passkeys %}
+    <div class="row static"><span class="row-icon ok">{{ ui.icon('faceid') }}</span>
+      <span class="row-main"><span class="row-title">{{ p.name }}</span><span class="row-sub">Added {{ p.created_at.strftime('%b %-d, %Y') }}</span><span class="row-sub">{{ ('Last used ' ~ p.last_used_at.strftime('%b %-d, %Y')) if p.last_used_at else 'Not used yet' }}</span></span>
+      <form method="post" action="/account/passkeys/{{ p.id }}/delete" data-confirm="Remove “{{ p.name }}”? You'll sign in with your password on that device until you add it again.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn small">Remove</button></form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="/account/passkeys/options" class="form mt-s" id="passkey-add" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="group">
+      <label class="cell"><span class="cell-label">Name</span><input type="text" name="name" maxlength="60" placeholder="iPhone" autocomplete="off"></label>
+      <label class="cell"><span class="cell-label">Password</span><input type="password" name="password" required autocomplete="current-password" placeholder="Confirm it's you"></label>
+    </div>
+    <button type="submit" class="btn primary">{{ ui.icon('faceid') }}<span>Add Face ID / passkey</span></button>
+    <p class="passkey-msg" id="passkey-add-msg" role="status" aria-live="polite"></p>
+  </form>
+  <p class="cell-help" id="passkey-unsupported" hidden>This browser can't create passkeys. Open Spendable in Safari on your iPhone, or another up-to-date browser.</p>
   {% if user.totp_enabled and not require_2fa %}
   <form method="post" action="/account/2fa/disable" class="form mt-s">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

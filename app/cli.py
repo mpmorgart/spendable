@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import sys
 
-from sqlalchemy import LargeBinary, Text, select, type_coerce
+from sqlalchemy import LargeBinary, Text, delete, select, type_coerce
 
 from .crypto import email_index, generate_key, keyring
 from .db import SessionLocal, engine
-from .models import User, encrypted_blob_columns, encrypted_columns
+from .models import ImportedRef, Passkey, User, encrypted_blob_columns, encrypted_columns
+from .passkeys import cred_index
 
 
 def rotate_key() -> None:
@@ -51,6 +52,11 @@ def rotate_key() -> None:
     with SessionLocal() as db:
         for user in db.scalars(select(User)):
             user.email_bidx = email_index(user.email)
+        for pk in db.scalars(select(Passkey)):
+            pk.cred_bidx = cred_index(pk.credential_id)
+        # Imported bank IDs are one-way hashes that can't be rebuilt: forget them. Duplicates
+        # are still caught by date, amount and description.
+        db.execute(delete(ImportedRef))
         db.commit()
     print(f"Re-encrypted {changed} values with key {kr.current.id}.")
 
