@@ -4,7 +4,7 @@
  * The cache is wiped on sign-out (Clear-Site-Data plus a message from the page)
  * and whenever a different person signs in. Account, admin, sign-in, receipt and
  * tax export pages, and any download, are never cached. */
-const SHELL = 'ft-shell-v6';
+const SHELL = 'ft-shell-v7';
 const PAGES = 'ft-pages-v1';
 const SHELL_FILES = ['/static/style.css', '/static/app.js', '/static/icons/icon-192.png', '/static/icons/icon.svg', '/static/icons/mark.svg', '/offline'];
 const NEVER_CACHE = /^\/(login|logout|setup|account|admin|receipts|push|api|done|import|bulk|manifest|tax\/|business\/(tax\/|\d+\/(tax|receipts|logo|import|bulk|recurring))|transactions\.csv)/;
@@ -29,10 +29,29 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
 
   if (url.pathname.startsWith('/static/')) {
-    // Stale-while-revalidate: fast, and picks up new versions on the next load.
     e.respondWith(caches.open(SHELL).then(async (cache) => {
       const hit = await cache.match(req);
-      const fresh = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => hit);
+      if (url.searchParams.has('v')) {
+        // A fingerprinted link never changes: use the saved copy if there is one.
+        if (hit) return hit;
+        try {
+          const res = await fetch(req);
+          if (res.ok) {
+            // Keep only the newest version of each file.
+            for (const old of await cache.keys()) {
+              const u = new URL(old.url);
+              if (u.pathname === url.pathname && u.search !== url.search) cache.delete(old);
+            }
+            cache.put(req, res.clone());
+          }
+          return res;
+        } catch (err) {
+          return (await cache.match(req, { ignoreSearch: true })) || Response.error();
+        }
+      }
+      // No fingerprint: stale-while-revalidate.
+      const fresh = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; })
+        .catch(() => hit || cache.match(req, { ignoreSearch: true }));
       return hit || fresh;
     }));
     return;

@@ -1,6 +1,6 @@
 {% extends "bulk/_frame.html" %}
 {% block title %}{{ 'Review import' if mode == 'review' else 'Add several' }} · {{ spec.title }}{% endblock %}
-{% block head %}{{ super() }}<script src="/static/bulk.js" defer></script>{% endblock %}
+{% block head %}{{ super() }}<script src="{{ asset('bulk.js') }}" defer></script>{% endblock %}
 {% set review = mode == 'review' %}
 {% set t = scope.target %}
 {% block page %}

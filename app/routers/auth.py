@@ -23,6 +23,7 @@ from ..security import (
     client_ip,
     create_session,
     csrf_for,
+    csrf_matches,
     csrf_protect,
     hash_password,
     load_session,
@@ -57,10 +58,8 @@ def _anon_form(request: Request, template: str, ctx: dict | None = None, status_
 
 
 def _check_pre_csrf(request: Request, token: str) -> bool:
-    import hmac
-
     pre = request.cookies.get("ft_pre", "")
-    return bool(pre and token and hmac.compare_digest(csrf_for(pre), token))
+    return bool(pre and csrf_matches(csrf_for(pre), token))
 
 
 # --------------------------------------------------------------------------

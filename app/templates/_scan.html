@@ -1,0 +1,7 @@
+{# Scan a receipt photo to fill in this form. The photo is read on this server only. #}
+{% import "_ui.html" as ui %}
+<div class="scan-box" data-scan-box>
+  <label class="btn scan-btn">{{ ui.icon('camera') }}<span>Scan a receipt</span>
+    <input type="file" accept="image/*" capture="environment" data-scan class="sr-only"></label>
+  <p class="scan-msg" data-scan-msg role="status" aria-live="polite">Fills in the amount, date and store. You check it before saving, and the photo is kept as the receipt.</p>
+</div>
