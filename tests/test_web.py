@@ -232,3 +232,15 @@ def test_daily_email_scheduler(app_env, monkeypatch):
     to, subject, text, html = sent[0]
     assert to == "mail@example.com" and "available to spend" in subject
     assert "AVAILABLE TO SPEND" in text and "<html" in html
+
+
+def test_category_with_a_monthly_amount(client):
+    make_user("m@example.com")
+    login(client, "m@example.com")
+    t = csrf(client)
+    form = client.get("/categories/new").text
+    assert 'value="monthly"' in form and "Per month" in form
+    r = client.post("/categories/new", data={"csrf_token": t, "name": "Gas", "kind": "spending",
+                    "alloc_type": "monthly", "alloc_value": "600", "active": "on"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "$600.00 a month" in client.get("/categories").text

@@ -944,6 +944,9 @@ a.card.kpi:hover { text-decoration: none; box-shadow: inset 0 0 0 1.5px var(--ac
 .t-income .bulk-row { grid-template-columns: 9.5em minmax(10em, 2fr) 7em minmax(8em, 1.5fr); }
 .t-business .bulk-row { grid-template-columns: 8.5em 9.5em minmax(10em, 2fr) minmax(7em, 1.2fr) 7em minmax(8em, 1.3fr) 7em; }
 .has-keep.t-expenses .bulk-row { grid-template-columns: 3.5em 9.5em minmax(9em, 1.6fr) 6.5em minmax(9em, 1.2fr) minmax(8em, 1.2fr) minmax(6em, .9fr); }
+.has-saveas.t-expenses .bulk-row { grid-template-columns: 3.5em minmax(11.5em, 1.2fr) 9.5em minmax(9em, 1.4fr) 6.5em minmax(8.5em, 1fr) minmax(7.5em, 1fr) minmax(6em, .7fr); }
+/* A row saved as a paycheck or other income has no category, tax line or tags. */
+.bulk-row:has([data-saveas] option:not([value="expense"]):checked) .exp-only { opacity: .35; pointer-events: none; }
 .has-keep.t-income .bulk-row { grid-template-columns: 3.5em 9.5em minmax(10em, 2fr) 7em minmax(8em, 1.5fr); }
 .has-keep.t-business .bulk-row { grid-template-columns: 3.5em 8.5em 9.5em minmax(10em, 2fr) minmax(7em, 1.2fr) 7em minmax(8em, 1.3fr) 7em; }
 .bulk-row > input[type=hidden] { display: none; }

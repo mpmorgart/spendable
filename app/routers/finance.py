@@ -141,7 +141,15 @@ def _debt_row(o, c):
 
 
 def _category_row(o, c):
-    alloc = f"{o.alloc_value}% of income" if o.alloc_type == "percent" else f"${budget.money(o.alloc_value):,.2f} per paycheck"
+    if o.alloc_type == "percent":
+        alloc = f"{o.alloc_value}% of income"
+    elif o.alloc_type == "monthly":
+        alloc = f"${budget.money(o.alloc_value):,.2f} a month"
+        days = c.get("period_days")
+        if days:
+            alloc += f" (≈ ${budget.monthly_share(o.alloc_value, days):,.2f} per pay period)"
+    else:
+        alloc = f"${budget.money(o.alloc_value):,.2f} per paycheck"
     if o.rollover:
         goal = c["goal_names"].get(o.rollover_goal_id)
         alloc += f" · leftovers to {goal}" if goal else " · rolls over"
@@ -287,8 +295,10 @@ SPECS: dict[str, Spec] = {
             F("name", "Name", placeholder="Groceries"),
             F("kind", "Type", "select", options={"spending": "Spending", "savings": "Savings"}, default="spending"),
             F("alloc_type", "Allocation", "select",
-              options={"fixed": "Per paycheck", "percent": "% of income"}, default="fixed"),
-            F("alloc_value", "Amount or percent", "decimal", min=Decimal(0), max=Decimal(1000000), placeholder="0"),
+              options={"fixed": "Per paycheck", "monthly": "Per month", "percent": "% of income"}, default="fixed"),
+            F("alloc_value", "Amount or percent", "decimal", min=Decimal(0), max=Decimal(1000000), placeholder="0",
+              help="Per month: each pay period gets its share by days, so a two-week period gets about "
+                   "46% of the monthly amount."),
             F("rollover", "Roll over leftovers", "bool", default=False,
               help="Money left at the end of a pay period carries into the next one; overspending is taken "
                    "out of the next one."),
@@ -543,6 +553,7 @@ def _list_page(spec: Spec, request: Request, ledger: Ledger, db: Session) -> dic
                              if g.active}
         data = budget.load_ledger(db, ledger.owner_id)
         period = budget.current_period(data, today)
+        ctx["period_days"] = (period.end - period.start).days + 1
         extra["chart"] = charts.donut([(c.name, c.available, cat_colors.get(c.id, "other")) for c in period.categories],
                                       "This period")
         extra["chart_title"] = "How this pay period is budgeted"

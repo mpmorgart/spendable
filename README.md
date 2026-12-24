@@ -22,7 +22,7 @@ still spend.
 - **Paychecks**: weekly, every 2 weeks, twice a month, monthly or one-time. Pay periods are built from these dates.
 - **Bills**: weekly to yearly, or one-time, with autopay flag and category. Each bill is charged to the pay period it falls in.
 - **Debts**: balance, APR, minimum and extra payment. Shows the payoff date per debt, and compares avalanche and snowball payoff strategies.
-- **Budget categories (envelopes)**: a fixed amount per paycheck or a percentage of income, marked as *spending* or *savings*.
+- **Budget categories (envelopes)**: a fixed amount per paycheck, an amount per month (each pay period gets its share by days, so a two-week period gets about 46%), or a percentage of income, marked as *spending* or *savings*.
 - **Expenses**: log spending against categories. Negative amounts are refunds. Add tags, notes and receipt photos (JPEG, PNG, HEIC, WebP or PDF, stored encrypted). Split one purchase across up to four categories. Search by description, notes, tags or amount.
 - **Scan a receipt**: on a new expense (personal or business), tap **Scan a receipt** and take a photo. Spendable reads the amount, date and store on your own server (Tesseract, no outside service), fills them in for you to check, and keeps the photo as the receipt.
 - **Quick add**: long-press the app icon for **Add expense** or **Add business expense** (Android, and Chrome or Edge on a computer). On iPhone, the Account page shows how to make the same buttons with Apple's Shortcuts app, Siri or the Action button.
@@ -52,6 +52,7 @@ still spend.
 - **Import CSV**, for filling in history. Download a template for each page, or upload a bank or card export as it is:
   - Match its columns once (one signed amount column, or separate money-out and money-in columns; US, day-first or ISO dates). Spendable remembers each bank's layout.
   - Review every row before saving. You can edit any field, and each row has a tick box. Rows that look already saved, money moving the wrong way, and unreadable lines (like a "Total" row) start unticked.
+  - Paychecks in an expense import: each row has a *Save as* choice (Expense, one of your paychecks, or Other income). Deposits that look like pay (payroll words, or close to a paycheck's amount) within 5 days of one of its paydays are set to that paycheck. Saving marks that payday received with the amount the bank shows, the same as tapping Received on the Plan page. A payday already marked received starts unticked.
   - Files are up to 2 MB and 2,000 rows. Uploads are stored encrypted and deleted once imported, or after a day.
 
 **Business expenses on personal records and taxes (sole proprietor / single-member LLC)**

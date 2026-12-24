@@ -185,3 +185,18 @@ def test_rollover_sweeps_leftovers_to_goal():
     data = _data(paychecks=[pay], categories=[food], transactions=txns,
                  goals=[_goal(saved=Decimal("0"), active=False)])
     assert budget.current_period(data, D(2026, 3, 9)).categories[0].carry == Decimal("20")
+
+
+def test_monthly_amount_is_shared_out_by_days():
+    pay = NS(id=1, name="Job", amount=Decimal("2000"), frequency="biweekly", start_date=D(2026, 3, 6),
+             second_day=None, active=True)
+    gas = NS(id=7, name="Gas", kind="spending", alloc_type="monthly", alloc_value=Decimal("600"), active=True)
+    data = _data(paychecks=[pay], categories=[gas])
+    p = budget.current_period(data, D(2026, 3, 9))                    # 14-day pay period
+    assert p.categories[0].allocated == Decimal("275.98")            # 600 × 14 ÷ 30.4375
+    assert budget.monthly_share(Decimal("600"), 14) == Decimal("275.98")
+    # A year of pay periods adds up to twelve months.
+    periods = budget.forecast(data, D(2026, 1, 9), 26)
+    assert abs(sum(x.categories[0].allocated for x in periods) - Decimal("7200")) < Decimal("25")
+    # No paychecks: the calendar month gets the whole monthly amount.
+    assert budget.current_period(_data(categories=[gas]), D(2026, 4, 10)).categories[0].allocated == Decimal("600.00")

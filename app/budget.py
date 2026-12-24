@@ -354,6 +354,19 @@ def period_bounds(data: LedgerData, today: dt.date, count: int = 1) -> list[tupl
     return bounds
 
 
+DAYS_PER_MONTH = Decimal("30.4375")     # 365.25 / 12
+
+
+def monthly_share(monthly: Decimal, days: int) -> Decimal:
+    """A pay period's share of a monthly amount, by days: a 14-day period gets 14 / 30.44 of it,
+    so a year of pay periods adds up to twelve months however paydays fall."""
+    return money(Decimal(monthly) * days / DAYS_PER_MONTH)
+
+
+def _whole_month(start: dt.date, end: dt.date) -> bool:
+    return start.day == 1 and (end + dt.timedelta(days=1)).day == 1 and start.month == end.month
+
+
 def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date) -> Period:
     period = Period(start=start, end=end, today=today)
 
@@ -399,6 +412,9 @@ def build_period(data: LedgerData, start: dt.date, end: dt.date, today: dt.date)
             continue
         if c.alloc_type == "percent":
             allocated = money(period.income_total * c.alloc_value / 100)
+        elif c.alloc_type == "monthly":
+            allocated = money(c.alloc_value) if _whole_month(start, end) \
+                else monthly_share(c.alloc_value, (end - start).days + 1)
         else:
             allocated = money(c.alloc_value * paycheck_count)
         period.categories.append(CategoryLine(c.id, c.name, c.kind, allocated, rollover=bool(getattr(c, "rollover", False))))
