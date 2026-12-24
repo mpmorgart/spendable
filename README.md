@@ -24,6 +24,8 @@ still spend.
 - **Debts**: balance, APR, minimum and extra payment. Shows the payoff date per debt, and compares avalanche and snowball payoff strategies.
 - **Budget categories (envelopes)**: a fixed amount per paycheck or a percentage of income, marked as *spending* or *savings*.
 - **Expenses**: log spending against categories. Negative amounts are refunds. Add tags, notes and receipt photos (JPEG, PNG, HEIC, WebP or PDF, stored encrypted). Split one purchase across up to four categories. Search by description, notes, tags or amount.
+- **Scan a receipt**: on a new expense (personal or business), tap **Scan a receipt** and take a photo. Spendable reads the amount, date and store on your own server (Tesseract, no outside service), fills them in for you to check, and keeps the photo as the receipt.
+- **Quick add**: long-press the app icon for **Add expense** or **Add business expense** (Android, and Chrome or Edge on a computer). On iPhone, the Account page shows how to make the same buttons with Apple's Shortcuts app, Siri or the Action button.
 - **Variable paychecks and paid tracking**: mark bills and debt payments as paid, and log what a variable paycheck actually came to. Unpaid bills from earlier periods are flagged.
 - **Rollover envelopes**: leftover money in a category carries into the next pay period, or is swept into a linked savings goal.
 - **Available to spend** = this period's income − bills − debt payments − savings − what you've already spent, plus a per-day allowance.

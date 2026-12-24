@@ -165,6 +165,14 @@ def manifest():
             {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
             {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         ],
+        # Long-press the app icon (Android, and Chrome or Edge on a computer). iPhone doesn't
+        # offer these for web apps; the Account page explains the Shortcuts app instead.
+        "shortcuts": [
+            {"name": "Add expense", "short_name": "Expense", "url": "/transactions/new",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+            {"name": "Add business expense", "short_name": "Business", "url": "/quick/business-expense",
+             "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+        ],
     }, media_type="application/manifest+json")
 
 

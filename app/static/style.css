@@ -1004,3 +1004,21 @@ form:has([data-rec-kind][value=expense]:checked) [data-for-kind=income] { displa
 .install-hint .ic { flex: none; width: 22px; height: 22px; color: var(--accent); }
 .install-hint p { margin: 0; }
 .install-hint .share { display: inline-block; vertical-align: -3px; width: 16px; height: 16px; }
+
+/* ------------------------------------------------------------ Scan a receipt */
+.scan-box { margin: 0 0 18px; }
+.scan-btn { width: 100%; gap: 10px; min-height: 48px; position: relative; }
+.scan-btn .ic { width: 22px; height: 22px; }
+.scan-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scan-msg { margin: 8px 4px 0; font-size: 13px; color: var(--label2); }
+.scan-msg.bad { color: var(--red-text); }
+.scan-box.busy .scan-btn { opacity: .6; pointer-events: none; }
+.scan-box.busy .scan-msg::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px;
+  vertical-align: -1px; border: 2px solid var(--sep); border-top-color: var(--accent); border-radius: 50%;
+  animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+input.filled, select.filled { background: color-mix(in srgb, var(--accent) 14%, transparent); transition: background .6s; }
+@media (prefers-reduced-motion: reduce) { .scan-box.busy .scan-msg::before { animation: none; } }
+.steps { margin: 4px 0 10px; padding-left: 22px; font-size: 15px; line-height: 1.5; }
+.steps li { margin: 6px 0; }
+.steps code { font-size: 13px; padding: 1px 6px; border-radius: 6px; background: var(--fill2); word-break: break-all; user-select: all; }

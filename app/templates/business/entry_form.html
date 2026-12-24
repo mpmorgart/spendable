@@ -16,6 +16,7 @@
     {% if errors %}<div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="kind" value="{{ kind }}">
+    {% if kind == 'expense' and not entry %}{% include "_scan.html" %}{% endif %}
     {% set v = values %}
     {% set d = v.get('date') %}
     <div class="group">
