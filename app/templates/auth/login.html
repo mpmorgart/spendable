@@ -5,7 +5,7 @@
 {% block head %}<script src="/static/passkey.js" defer></script>{% endblock %}
 {% block content %}
 <div class="auth-card">
-  <div class="app-icon"><img src="/static/icons/mark.svg" alt=""></div>
+  <div class="app-icon"><img src="{{ asset('icons/mark.svg') }}" alt=""></div>
   <h1>{{ app_name() }}</h1>
   <p class="muted">Sign in to continue</p>
   <button type="button" class="btn primary wide passkey-btn" id="passkey-signin" hidden>{{ ui.icon('faceid') }}<span id="passkey-label">Sign in with a passkey</span></button>

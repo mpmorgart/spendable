@@ -3,7 +3,7 @@
 {% block title %}Offline{% endblock %}
 {% block content %}
 <div class="empty-state offline-page">
-  <div class="app-icon small"><img src="/static/icons/mark.svg" alt=""></div>
+  <div class="app-icon small"><img src="{{ asset('icons/mark.svg') }}" alt=""></div>
   <h1>You're offline</h1>
   <p>This page wasn't saved on this device yet. Pages you've opened before still work offline, and expenses you add are saved here and sent when you're back online.</p>
   <a class="btn primary" href="/">Try again</a>
