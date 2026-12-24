@@ -83,6 +83,33 @@ class User(Base):
         return perm in self.permissions
 
 
+class Passkey(Base):
+    """A WebAuthn credential (Face ID, Touch ID, a security key). Looked up by a keyed hash of its id."""
+
+    __tablename__ = "passkeys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cred_bidx: Mapped[str] = mapped_column(String(64), unique=True)
+    credential_id: Mapped[bytes] = mapped_column(EncryptedBlob("passkeys.credential_id"))
+    public_key: Mapped[bytes] = mapped_column(EncryptedBlob("passkeys.public_key"))
+    sign_count: Mapped[int] = mapped_column(EncryptedInt("passkeys.sign_count"))
+    transports: Mapped[str | None] = mapped_column(EncryptedString("passkeys.transports"))  # comma-separated
+    name: Mapped[str] = mapped_column(EncryptedString("passkeys.name"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
+class AuthChallenge(Base):
+    """A single-use WebAuthn challenge, stored as a hash and deleted when used or after 5 minutes."""
+
+    __tablename__ = "auth_challenges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    challenge_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    purpose: Mapped[str] = mapped_column(String(16))  # register | login
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
 class UserSession(Base):
     __tablename__ = "sessions"
     id: Mapped[int] = mapped_column(primary_key=True)

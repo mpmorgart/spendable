@@ -92,6 +92,9 @@
     {% if ledger %}<span class="live" id="live" title="Updates appear automatically"><span class="live-dot"></span><span class="live-text">Live</span></span>{% endif %}
   </header>
   <div class="offline-banner" id="offline-banner" role="status" hidden>You're offline. Showing what was saved on <span class="ob-time">this device</span>. New expenses are kept and sent when you're back online.</div>
+  <div class="banner install-hint" id="install-hint" hidden>{{ ui.icon('faceid') }}
+    <p><strong>Use Spendable like an app.</strong> Tap Share {{ ui.icon('ios-share', 'share') }} below, then <strong>Add to Home Screen</strong>. Then add Face ID on your <a href="/account#passkeys">Account</a> page to sign in with a look.</p>
+    <button type="button" class="link" data-dismiss-install>Not now</button></div>
   {% if ledger and not ledger.is_own %}
   <div class="banner">{{ ui.icon('share') }} You're viewing <strong>{{ ledger.owner.display_name }}</strong>'s finances{% if not ledger.can_write %} · view only{% endif %}</div>
   {% endif %}

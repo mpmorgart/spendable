@@ -380,6 +380,23 @@
     add.hidden = !$('.split-row.more:not(.shown)', box);
   });
 
+  /* ---------------- iPhone: suggest installing to the Home Screen (once) ---------------- */
+  (function installHint() {
+    const hint = $('#install-hint');
+    if (!hint) return;
+    const ua = navigator.userAgent;
+    const iphone = /iPhone|iPod/.test(ua);
+    const safari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|Instagram/.test(ua);
+    let dismissed = false;
+    try { dismissed = localStorage.getItem('ft-install-hint') === 'no'; } catch (e) { /* private mode */ }
+    if (!iphone || !safari || navigator.standalone || dismissed) return;
+    hint.hidden = false;
+    $('[data-dismiss-install]', hint).addEventListener('click', () => {
+      hint.hidden = true;
+      try { localStorage.setItem('ft-install-hint', 'no'); } catch (e) { /* ignore */ }
+    });
+  })();
+
   /* ---------------- Forms ---------------- */
   document.addEventListener('change', (e) => {
     const form = e.target.closest('form[data-autosubmit]');

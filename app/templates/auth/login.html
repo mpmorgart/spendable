@@ -2,18 +2,22 @@
 {% import "_ui.html" as ui %}
 {% block title %}Sign In{% endblock %}
 {% block mainclass %}auth{% endblock %}
+{% block head %}<script src="/static/passkey.js" defer></script>{% endblock %}
 {% block content %}
 <div class="auth-card">
   <div class="app-icon"><img src="/static/icons/mark.svg" alt=""></div>
   <h1>{{ app_name() }}</h1>
   <p class="muted">Sign in to continue</p>
+  <button type="button" class="btn primary wide passkey-btn" id="passkey-signin" hidden>{{ ui.icon('faceid') }}<span id="passkey-label">Sign in with a passkey</span></button>
+  <p class="passkey-msg" id="passkey-msg" role="status" aria-live="polite"></p>
+  <p class="or-divider" id="passkey-or" hidden><span>or use your password</span></p>
   <form method="post" action="/login" autocomplete="on" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="group">
-      <label class="cell stacked"><span class="sr-only">Email</span><input type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="username" maxlength="254" placeholder="Email"></label>
+      <label class="cell stacked"><span class="sr-only">Email</span><input type="email" name="email" value="{{ email or '' }}" required autofocus autocomplete="username webauthn" maxlength="254" placeholder="Email"></label>
       <label class="cell stacked"><span class="sr-only">Password</span><input type="password" name="password" required autocomplete="current-password" maxlength="256" placeholder="Password"></label>
     </div>
-    <button type="submit" class="btn primary wide">Sign In</button>
+    <button type="submit" class="btn wide pw-btn">Sign In</button>
   </form>
 </div>
 {% endblock %}

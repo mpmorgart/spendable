@@ -14,3 +14,4 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 tzdata==2026.6
 http-ece==1.2.2
+webauthn==3.1.0

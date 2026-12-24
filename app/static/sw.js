@@ -4,7 +4,7 @@
  * The cache is wiped on sign-out (Clear-Site-Data plus a message from the page)
  * and whenever a different person signs in. Account, admin, sign-in, receipt and
  * tax export pages, and any download, are never cached. */
-const SHELL = 'ft-shell-v5';
+const SHELL = 'ft-shell-v6';
 const PAGES = 'ft-pages-v1';
 const SHELL_FILES = ['/static/style.css', '/static/app.js', '/static/icons/icon-192.png', '/static/icons/icon.svg', '/static/icons/mark.svg', '/offline'];
 const NEVER_CACHE = /^\/(login|logout|setup|account|admin|receipts|push|api|done|import|bulk|manifest|tax\/|business\/(tax\/|\d+\/(tax|receipts|logo|import|bulk|recurring))|transactions\.csv)/;

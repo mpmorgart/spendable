@@ -64,11 +64,16 @@ def redirect(url: str, msg: str | None = None, kind: str = "ok") -> RedirectResp
         url = "/"
     resp = RedirectResponse(url, status_code=303)
     if msg:
-        resp.set_cookie(
-            FLASH_COOKIE, quote(f"{kind}|{msg}"), max_age=60, httponly=True,
-            samesite="strict", secure=get_settings().secure_cookies, path="/",
-        )
+        flash(resp, msg, kind)
     return resp
+
+
+def flash(resp, msg: str, kind: str = "ok") -> None:
+    """A one-time message shown on the next page load."""
+    resp.set_cookie(
+        FLASH_COOKIE, quote(f"{kind}|{msg}"), max_age=60, httponly=True,
+        samesite="strict", secure=get_settings().secure_cookies, path="/",
+    )
 
 
 class FormError(ValueError):

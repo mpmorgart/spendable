@@ -5,9 +5,11 @@ import time
 
 import pyotp
 from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import passkeys
 from ..config import get_settings
 from ..crypto import email_index
 from ..db import get_db
@@ -193,6 +195,60 @@ def login_submit(
         audit(db, "login.success", request, actor=user)
         db.commit()
         resp = redirect("/")
+    set_session_cookie(resp, token)
+    resp.delete_cookie("ft_pre", path="/")
+    return resp
+
+
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _json_error(msg: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"error": msg}, status_code=status, headers=NO_STORE)
+
+
+@router.post("/login/passkey/options")
+def passkey_login_options(request: Request, csrf_token: str = Form(""), db: Session = Depends(get_db)):
+    """A fresh challenge for "Sign in with Face ID" (or the keyboard's passkey suggestion)."""
+    if not _check_pre_csrf(request, csrf_token):
+        return _json_error("This page expired. Reload it and try again.")
+    if not login_limiter.hit("passkey:" + client_ip(request)):
+        return _json_error("Too many sign-in attempts from your address. Wait a few minutes.", 429)
+    opts = passkeys.authentication_options(db)
+    db.commit()
+    return Response(opts, media_type="application/json", headers=NO_STORE)
+
+
+@router.post("/login/passkey")
+def passkey_login(request: Request, credential: str = Form(""), csrf_token: str = Form(""),
+                  db: Session = Depends(get_db)):
+    """A passkey is both factors at once (this device, plus Face ID), so no password or 2FA code."""
+    if not _check_pre_csrf(request, csrf_token):
+        return _json_error("This page expired. Reload it and try again.")
+    if not login_limiter.hit("login:" + client_ip(request)):
+        return _json_error("Too many sign-in attempts from your address. Wait a few minutes.", 429)
+    try:
+        user, pk = passkeys.verify_authentication(db, credential)
+    except passkeys.PasskeyError as exc:
+        db.rollback()
+        audit(db, "login.failed", request, detail="passkey")
+        db.commit()
+        return _json_error(str(exc))
+    now = utcnow()
+    if not user.is_active or (user.locked_until and user.locked_until > now):
+        db.rollback()
+        audit(db, "login.failed", request, target_user_id=user.id, detail="passkey: disabled or locked")
+        db.commit()
+        return _json_error("This account can't sign in right now. Ask an administrator.")
+    old = request.cookies.get(SESSION_COOKIE)
+    if old:
+        db.query(UserSession).filter(UserSession.token_hash == _hash_token(old)).delete()
+    token = create_session(db, user, request, pending_2fa=False)
+    user.failed_logins = 0
+    user.last_login_at = now
+    audit(db, "login.success", request, actor=user, detail=f"passkey id={pk.id}")
+    db.commit()
+    resp = JSONResponse({"redirect": "/"}, headers=NO_STORE)
     set_session_cookie(resp, token)
     resp.delete_cookie("ft_pre", path="/")
     return resp

@@ -70,6 +70,10 @@
     <form method="post" action="/admin/users/{{ target.id }}/reset-2fa" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="row-btn">Reset two-factor authentication</button></form>
     {% endif %}
+    {% if passkeys %}
+    <form method="post" action="/admin/users/{{ target.id }}/reset-passkeys" class="row" data-confirm="Remove all {{ passkeys | length }} of {{ target.display_name or target.email }}'s passkeys and sign them out everywhere?"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="row-btn">Remove passkeys ({{ passkeys | length }}: {{ passkeys | map(attribute='name') | join(', ') }})</button></form>
+    {% endif %}
   {% endif %}
   </div>
   {% if user.can('users.delete') %}
