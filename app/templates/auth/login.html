@@ -2,7 +2,7 @@
 {% import "_ui.html" as ui %}
 {% block title %}Sign In{% endblock %}
 {% block mainclass %}auth{% endblock %}
-{% block head %}<script src="/static/passkey.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ asset('passkey.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div class="auth-card">
   <div class="app-icon"><img src="{{ asset('icons/mark.svg') }}" alt=""></div>
