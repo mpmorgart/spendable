@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="sheet-content">
+  <div class="sheet-bar">
+    <a class="sheet-cancel" href="/" data-close>Close</a>
+    <h1 class="sheet-title">{{ title }}</h1>
+    <span></span>
+  </div>
+  <div class="bd-head">
+    <p class="eyebrow">This pay period · {{ period_label }}</p>
+    <p class="big">{{ total | money }}</p>
+    {% if sub %}<p class="bd-sub">{{ sub }}</p>{% endif %}
+    {% if meter %}<svg class="bd-meter{% if meter[1] %} over{% endif %}" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{ meter[0] }}% used"><rect class="bd-track" width="100" height="8" rx="4"/>{% if meter[0] %}<rect class="bd-fill" width="{{ [meter[0], 4] | max }}" height="8" rx="4"/>{% endif %}</svg>{% endif %}
+  </div>
+  {% if chart %}<div class="bd-chart">{% import "_ui.html" as ui %}{{ ui.donut(chart, 'chart-breakdown') }}</div>
+  {% elif rows %}
+  <div class="list flush">
+    {% for r in rows %}
+    {% if r.href %}<a class="row" href="{{ r.href }}"{% if '/breakdown/' in r.href %} data-sheet{% endif %}>{% else %}<div class="row">{% endif %}
+      <span class="sw c-{{ r.color }}"></span>
+      <span class="row-main"><span class="row-title">{{ r.title }}</span>{% if r.sub %}<span class="row-sub">{{ r.sub }}</span>{% endif %}</span>
+      {% if r.pill %}<span class="pill {{ r.pill[1] }}">{{ r.pill[0] }}</span>{% endif %}
+      <span class="row-amt">{{ r.amount | money }}{% if r.amount_sub %}<span class="row-amt-sub">{{ r.amount_sub }}</span>{% endif %}</span>
+    {% if r.href %}</a>{% else %}</div>{% endif %}
+    {% endfor %}
+  </div>
+  {% else %}<p class="empty">{{ empty }}</p>{% endif %}
+  {% if chart %}
+  <div class="list flush">
+    {% for r in rows %}
+    {% if r.href %}<a class="row" href="{{ r.href }}" data-sheet>{% else %}<div class="row">{% endif %}
+      <span class="sw c-{{ r.color }}"></span>
+      <span class="row-main"><span class="row-title">{{ r.title }}</span>{% if r.sub %}<span class="row-sub">{{ r.sub }}</span>{% endif %}</span>
+      {% if r.pill %}<span class="pill {{ r.pill[1] }}">{{ r.pill[0] }}</span>{% endif %}
+      <span class="row-amt">{{ r.amount | money }}{% if r.amount_sub %}<span class="row-amt-sub">{{ r.amount_sub }}</span>{% endif %}</span>
+    {% if r.href %}</a>{% else %}</div>{% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if note %}<p class="foot-note">{{ note }}</p>{% endif %}
+  {% if link %}<p class="center mt"><a class="link" href="{{ link[0] }}">{{ link[1] }}</a></p>{% endif %}
+</div>
+{% endblock %}

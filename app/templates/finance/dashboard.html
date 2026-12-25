@@ -75,9 +75,15 @@
 
 {% if goals %}
 <section class="card" id="card-goals" data-live-region>
-  <div class="card-head"><div><h2>Savings goals</h2><p class="card-sub">Your progress so far</p></div>
+  <div class="card-head"><div><h2>Savings goals</h2><p class="card-sub">{{ goals | length }} goal{{ 's' if goals | length != 1 }} · {{ goals | sum(attribute='0.saved') | money }} saved of {{ goals | sum(attribute='0.target') | money }}</p></div>
   <a class="link" href="/goals">All goals</a></div>
-  <div class="goals compact">{% for st, color in goals %}{{ ui.goal_card(st, color, False) }}{% endfor %}</div>
+  <div class="goals compact">{% for st, color in goals[:6] %}{{ ui.goal_card(st, color, False) }}{% endfor %}</div>
+  {% if goals | length > 6 %}
+  <details class="goals-more">
+    <summary>Show all {{ goals | length }} goals</summary>
+    <div class="goals compact">{% for st, color in goals[6:] %}{{ ui.goal_card(st, color, False) }}{% endfor %}</div>
+  </details>
+  {% endif %}
 </section>
 {% endif %}
 

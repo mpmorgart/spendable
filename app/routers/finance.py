@@ -843,7 +843,154 @@ def _dashboard_goals(data: budget.LedgerData, today: dt.date) -> list[tuple[budg
     statuses = budget.goal_statuses(data, today)
     colors = charts.color_map(sorted(g.id for g in data.goals))
     statuses.sort(key=lambda st: (st.done, st.target_date or dt.date.max))
-    return [(st, colors.get(st.id, "other")) for st in statuses[:3]]
+    return [(st, colors.get(st.id, "other")) for st in statuses]
+
+
+# --------------------------------------------------------------------------
+# Breakdowns: what's inside a slice of the Summary page's circle charts
+# --------------------------------------------------------------------------
+BREAKDOWN_TITLES = {"bills": "Bills", "debts": "Debt payments", "spending": "Spending",
+                    "savings": "Savings", "unallocated": "Unallocated"}
+
+
+@dataclass
+class BreakdownRow:
+    title: str
+    sub: str
+    amount: Decimal
+    color: str = "other"
+    pill: tuple[str, str] | None = None   # (text, ok|warn|bad)
+    href: str | None = None
+    amount_sub: str = ""
+
+
+def _period_label(period: budget.Period) -> str:
+    return f"{period.start:%b} {period.start.day} – {period.end:%b} {period.end.day}"
+
+
+def _breakdown_ctx(ledger: Ledger, db: Session):
+    today = user_today(ledger)
+    data = budget.load_ledger(db, ledger.owner_id)
+    period = budget.current_period(data, today)
+    cats = sorted(data.categories, key=lambda c: c.name.lower())
+    return today, data, period, charts.color_map([c.id for c in cats])
+
+
+def _item_rows(items: list[budget.LineItem], today: dt.date, colors: dict[int, str]) -> list[BreakdownRow]:
+    rows = []
+    for i in sorted(items, key=lambda i: (i.date, i.name.lower())):
+        if i.done:
+            pill = ("Paid", "ok")
+        elif i.date < today:
+            pill = ("Overdue", "bad")
+        else:
+            pill = ("Not paid", "warn")
+        rows.append(BreakdownRow(i.name, f"Due {nice_date(i.date, today)}", i.amount, colors.get(i.ref_id, "other"), pill))
+    return rows
+
+
+@router.get("/breakdown/{part}")
+def breakdown(part: str, request: Request, ledger: Ledger = Depends(ledger_read), db: Session = Depends(get_db)):
+    if part not in BREAKDOWN_TITLES:
+        raise HTTPException(404)
+    request.state.ledger = ledger
+    today, data, period, cat_colors = _breakdown_ctx(ledger, db)
+    rows: list[BreakdownRow] = []
+    note, link = "", None
+    if part == "bills":
+        colors = charts.color_map([b.id for b in data.bills])
+        rows = _item_rows(period.bills, today, colors)
+        total = period.bills_total
+        paid = sum((i.amount for i in period.bills if i.done), Decimal(0))
+        sub = f"${paid:,.2f} paid · ${total - paid:,.2f} left to pay" if rows else ""
+        link = ("/bills", "All bills")
+    elif part == "debts":
+        colors = charts.color_map([d.id for d in data.debts])
+        balances = {d.id: d.balance for d in data.debts}
+        rows = _item_rows(period.debts, today, colors)
+        for r, i in zip(rows, sorted(period.debts, key=lambda i: (i.date, i.name.lower())), strict=True):
+            r.amount_sub = f"${budget.money(balances.get(i.ref_id, 0)):,.2f} owed"
+        total = period.debts_total
+        sub = ""
+        link = ("/debts", "All debts")
+    elif part in ("spending", "savings"):
+        kind = "spending" if part == "spending" else "savings"
+        goals = {}
+        for g in data.goals:
+            if g.active and g.category_id:
+                goals.setdefault(g.category_id, []).append(g.name)
+        lines = sorted((c for c in period.categories if c.kind == kind), key=lambda c: -c.available)
+        for c in lines:
+            if kind == "spending":
+                left = c.remaining
+                pill = (f"${abs(left):,.2f} over", "bad") if left < 0 else None
+                rows.append(BreakdownRow(c.name, f"Spent ${c.spent:,.2f} · ${left:,.2f} left" if left >= 0
+                                         else f"Spent ${c.spent:,.2f}", c.available, cat_colors.get(c.id, "other"),
+                                         pill, f"/breakdown/category/{c.id}", "budgeted"))
+            else:
+                feeds = goals.get(c.id)
+                rows.append(BreakdownRow(c.name, f"Goes to {', '.join(feeds)}" if feeds else "Set aside each paycheck",
+                                         c.allocated, cat_colors.get(c.id, "other")))
+        total = sum((r.amount for r in rows), Decimal(0))
+        spent = sum((c.spent for c in lines), Decimal(0))
+        sub = f"${spent:,.2f} spent so far" if kind == "spending" and rows else ""
+        link = ("/categories", "Edit budget")
+    else:
+        total = period.unallocated
+        rows = [
+            BreakdownRow("Income", "Paychecks and other income", period.income_total, "rest"),
+            BreakdownRow("Bills", "", -period.bills_total, "bills"),
+            BreakdownRow("Debt payments", "", -period.debts_total, "debts"),
+            BreakdownRow("Spending budget", "", -period.spending_alloc_total, "spend"),
+            BreakdownRow("Savings", "", -period.savings_total, "save"),
+        ]
+        sub = ""
+        note = ("Money from this pay period that isn't budgeted to anything yet. Give it a job by adding a "
+                "category or raising one." if total > 0 else
+                "You've budgeted more than this pay period brings in. Lower a category to balance it."
+                if total < 0 else "Every dollar of this pay period has a job.")
+        link = ("/categories", "Edit budget")
+    chart = None
+    if part != "unallocated" and len(rows) > 1:
+        chart = charts.donut([(r.title, r.amount, r.color) for r in rows], BREAKDOWN_TITLES[part], total)
+    return render(request, "finance/breakdown.html", {
+        "title": BREAKDOWN_TITLES[part], "total": total, "sub": sub, "rows": rows, "chart": chart,
+        "note": note, "link": link, "period_label": _period_label(period), "meter": None,
+        "empty": f"No {BREAKDOWN_TITLES[part].lower()} this pay period.",
+    })
+
+
+@router.get("/breakdown/category/{key}")
+def breakdown_category(key: str, request: Request, ledger: Ledger = Depends(ledger_read),
+                       db: Session = Depends(get_db)):
+    request.state.ledger = ledger
+    today, data, period, cat_colors = _breakdown_ctx(ledger, db)
+    lines = {c.id: c for c in period.categories}
+    if key == "none":
+        line, title = None, "Uncategorized"
+        match = lambda t: t.category_id not in lines  # noqa: E731
+    elif key.isdigit() and int(key) in lines:
+        line = lines[int(key)]
+        title = line.name
+        match = lambda t: t.category_id == line.id  # noqa: E731
+    else:
+        raise HTTPException(404)
+    txs = sorted((t for t in data.transactions if period.start <= t.date <= period.end and match(t)),
+                 key=lambda t: (t.date, t.id), reverse=True)
+    spent = sum((t.amount for t in txs), Decimal(0))
+    rows = [BreakdownRow(t.description, nice_date(t.date, today), t.amount, cat_colors.get(t.category_id, "other"),
+                         href=f"/transactions/{t.id}/edit" if ledger.can_write else None) for t in txs]
+    meter, sub = None, f"{len(txs)} expense{'s' if len(txs) != 1 else ''}"
+    if line is not None and line.available > 0:
+        left = line.available - spent
+        sub = (f"${spent:,.2f} of ${line.available:,.2f} used · " +
+               (f"${left:,.2f} left" if left >= 0 else f"${-left:,.2f} over"))
+        meter = (min(100, round(spent / line.available * 100)), left < 0)
+    return render(request, "finance/breakdown.html", {
+        "title": title, "total": spent, "sub": sub, "rows": rows, "chart": None, "note": "",
+        "link": ("/transactions", "All expenses"), "period_label": _period_label(period), "meter": meter,
+        "empty": "No expenses in this category this pay period.", "money_sub": True,
+    })
 
 
 @router.get("/plan")

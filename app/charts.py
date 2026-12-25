@@ -23,20 +23,21 @@ def _f(v) -> float:
     return float(round(Decimal(v), 2))
 
 
-def donut(items: list[tuple[str, Decimal, str]], center_label: str, total=None) -> dict:
-    """items: (label, value, color). Zero/negative values are dropped; 'other' is merged."""
+def donut(items: list[tuple], center_label: str, total=None, other_href: str | None = None) -> dict:
+    """items: (label, value, color) or (label, value, color, href). Zero/negative values are
+    dropped; 'other' is merged. A slice with an href opens that breakdown when clicked."""
     kept: list[dict] = []
     other = Decimal(0)
-    for label, value, color in items:
+    for label, value, color, *rest in items:
         if value is None or value <= 0:
             continue
         if color == "other":
             other += value
         else:
-            kept.append({"label": label, "value": _f(value), "color": color})
+            kept.append({"label": label, "value": _f(value), "color": color, "href": rest[0] if rest else None})
     kept.sort(key=lambda x: -x["value"])
     if other > 0:
-        kept.append({"label": "Other", "value": _f(other), "color": "other"})
+        kept.append({"label": "Other", "value": _f(other), "color": "other", "href": other_href})
     whole = sum(x["value"] for x in kept)
     # Arc geometry on a circle with pathLength=100, starting at 12 o'clock.
     gap = 0.8 if len(kept) > 1 else 0.0
@@ -65,16 +66,25 @@ def allocation_items(p: Period) -> list[tuple[str, Decimal, str]]:
     ]
 
 
+ALLOC_PARTS = {"bills": "bills", "debts": "debts", "spend": "spending", "save": "savings", "rest": "unallocated"}
+
+
 def allocation_donut(p: Period) -> dict:
-    return donut(allocation_items(p), "Income", p.income_total)
+    items = [(label, value, color, f"/breakdown/{ALLOC_PARTS[color]}") for label, value, color in allocation_items(p)]
+    return donut(items, "Income", p.income_total)
 
 
 def spending_donut(p: Period, names: dict[int, str], colors: dict[int, str]) -> dict:
-    items = [(c.name, c.spent, colors.get(c.id, "other")) for c in p.categories if c.kind == "spending"]
-    items += [(c.name, c.spent, colors.get(c.id, "other")) for c in p.categories if c.kind == "savings"]
+    items = [(c.name, c.spent, colors.get(c.id, "other"), f"/breakdown/category/{c.id}")
+             for c in sorted(p.categories, key=lambda c: c.kind != "spending")]
     if p.uncategorized_spent > 0:
-        items.append(("Uncategorized", p.uncategorized_spent, "other"))
-    return donut(items, "Spent", p.spent if p.spent > 0 else None)
+        # Its own grey slice, not folded into "Other", so it can open just the uncategorized expenses.
+        items.append(("Uncategorized", p.uncategorized_spent, "_unc", "/breakdown/category/none"))
+    chart = donut(items, "Spent", p.spent if p.spent > 0 else None, other_href="/breakdown/spending")
+    for x in chart["items"]:
+        if x["color"] == "_unc":
+            x["color"] = "other"
+    return chart
 
 
 def rings(p: Period, colors: dict[int, str]) -> dict:
