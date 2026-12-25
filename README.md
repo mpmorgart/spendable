@@ -30,7 +30,7 @@ still spend.
 - **Rollover envelopes**: leftover money in a category carries into the next pay period, or is swept into a linked savings goal.
 - **Available to spend** = this period's income − bills − debt payments − savings − what you've already spent, plus a per-day allowance.
 - **Paycheck plan**: the next 3 to 26 pay periods, with shortfalls highlighted before they happen.
-- **Savings goals**: target amount and date, a progress ring, and a forecast of when you'll get there. Add or take out money at any time.
+- **Savings goals**: target amount and date, a progress ring, and a forecast of when you'll get there. Add or take out money at any time. The Summary page shows every active goal, nearest target date first.
 - **Debt what-if**: a slider shows how much sooner you'd be debt-free, and how much interest you'd save, by paying extra each month.
 - **Subscriptions**: mark bills as subscriptions to see what they cost per month and per year.
 - **Trends**: spending by month over the last year, category changes against your usual month, and plain-English insights.
@@ -68,7 +68,7 @@ still spend.
 
 **Interface**
 - Clean macOS/iOS style: sidebar on desktop, tab bar on phones, add and edit forms open as sheets, automatic light and dark mode.
-- Interactive donut charts for where each paycheck goes, spending by category, bills, debts and the budget; activity rings per envelope; stacked bars across upcoming pay periods. Hover or tap a slice for its amount.
+- Interactive donut charts for where each paycheck goes, spending by category, bills, debts and the budget; activity rings per envelope; stacked bars across upcoming pay periods. Hover for a slice's amount. On the Summary page, click a slice or its legend line to open what's inside it for this pay period: each bill, debt, category or savings envelope, or one category's expenses with how much of its budget is used.
 - **Live updates**: when anyone with access changes a ledger (another browser, a partner on a shared ledger), open pages update in place within about two seconds, without reloading.
 - **Made for iPhone**: in Safari, tap Share → **Add to Home Screen**. It opens full screen with its own icon, like a native app: bottom tab bar, large titles, sheets you can swipe down to close, and it catches up on changes as soon as you switch back to it. It works on Android and desktop browsers too.
 - **Works offline**: pages you've opened are kept on the device, so you can check your budget with no signal. Expenses you add while offline are stored on the device and sent when you're back online; a badge shows how many are waiting.

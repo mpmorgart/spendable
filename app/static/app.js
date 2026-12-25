@@ -136,13 +136,17 @@
     segs.forEach((s, i) => {
       s.addEventListener('mouseenter', () => highlight(i));
       s.addEventListener('mouseleave', () => highlight(null));
-      s.addEventListener('click', () => highlight(i));
+      s.addEventListener('click', () => {
+        // A slice with a breakdown opens it, the same as its line in the legend.
+        const link = items[i] && $('a[data-sheet]', items[i]);
+        if (link) link.click(); else highlight(i);
+      });
     });
     items.forEach((li, i) => {
       li.addEventListener('mouseenter', () => highlight(i));
       li.addEventListener('mouseleave', () => highlight(null));
-      li.addEventListener('focus', () => highlight(i));
-      li.addEventListener('blur', () => highlight(null));
+      li.addEventListener('focusin', () => highlight(i));
+      li.addEventListener('focusout', () => highlight(null));
     });
     segs.forEach((s, i) => {
       const old = prev && info[i] && prev[info[i].name];

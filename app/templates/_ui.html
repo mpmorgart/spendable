@@ -61,7 +61,9 @@
   </div>
   <ul class="legend">
     {% for it in chart['items'] %}
-    <li data-i="{{ loop.index0 }}" tabindex="0"><span class="sw c-{{ it.color }}"></span><span class="lg-name">{{ it.label }}</span><span class="lg-val">{{ it.value | money }}</span><span class="lg-pct">{{ it.pct }}%</span></li>
+    {%- set cells %}<span class="sw c-{{ it.color }}"></span><span class="lg-name">{{ it.label }}</span><span class="lg-val">{{ it.value | money }}</span><span class="lg-pct">{{ it.pct }}%</span>{% endset %}
+    {% if it.href %}<li data-i="{{ loop.index0 }}" class="has-link"><a class="lg-row" href="{{ it.href }}" data-sheet aria-label="{{ it.label }}, {{ it.value | money }}, {{ it.pct }}%. Show details">{{ cells }}<span class="lg-go" aria-hidden="true">›</span></a></li>
+    {% else %}<li data-i="{{ loop.index0 }}" tabindex="0">{{ cells }}</li>{% endif %}
     {% endfor %}
   </ul>
   {% else %}
