@@ -70,6 +70,60 @@ def test_nothing_useful():
     assert rs.parse("Shop\nItem 2.00\nItem 12.50\n", TODAY)["amount"] == Decimal("12.50")
 
 
+# A grocery receipt as Tesseract reads a phone photo of it: the store's name is a script logo
+# it can't read (only the tagline comes through, garbled), the total is "**** BALANCE", and a
+# "2 @ 6.29" price line comes out as one big number.
+GROCERY = """ey day you get cos best
+1315 MAPLE ST
+SPRINGFIELD, IL 62704
+(217) 555-0142
+12/28/26 OP# 400100
+286.29
+SC DR PEPPER ZERO 6PK 12.58 B
+SANPELL O STW CRM 6.49 B
+TAX 1.14
+**** BALANCE 40.41
+MASTERCARD PURCHASE
+CREDIT CARD 40.41
+CHANGE 0.00
+SAVINGS SUMMARY
+SHOPPERS CLUB SAVINGS $ 3.92
+TOTAL $ 3.92
+"""
+
+
+def test_balance_line_is_the_total():
+    assert rs.parse(GROCERY, TODAY + dt.timedelta(days=4))["amount"] == Decimal("40.41")
+
+
+@pytest.mark.parametrize("line", ["GIFT CARD BALANCE 25.00", "Remaining balance 25.00", "Previous Balance 25.00"])
+def test_card_balances_are_not_the_total(line):
+    assert rs.find_amount(["Coffee 4.50", "TOTAL 4.50", line]) == Decimal("4.50")
+
+
+def test_without_a_total_line_an_amount_paid_twice_beats_a_misread_big_number():
+    lines = ["286.29", "Pepsi 3.92", "Chips 4.79", "Visa 8.71", "8.71"]
+    assert rs.find_amount(lines) == Decimal("8.71")
+
+
+def test_vendor_is_never_an_item_line():
+    # Nothing above the address/phone/date names the store: leave it blank rather than use an item.
+    text = "1315 MAPLE ST\nSPRINGFIELD, IL 62704\n(217) 555-0142\n12/28/26\n2 @ 6.29\nSC DR PEPPER ZERO 6PK\nTOTAL 12.58"
+    assert rs.parse(text, TODAY + dt.timedelta(days=4))["vendor"] is None
+
+
+def test_vendor_skips_lines_tesseract_was_unsure_of():
+    lines = GROCERY.splitlines()
+    assert rs.find_vendor(lines, unsure={"ey day you get cos best"}) is None
+    assert rs.find_vendor(["SUNRISE MARKET", "(217) 555-0142"], unsure=set()) == "Sunrise Market"
+
+
+@pytest.mark.parametrize("slogan", ["e Every day you get cus best", "Save money. Live better.", "We love our customers",
+                                    "Your neighborhood grocer"])
+def test_vendor_is_never_a_slogan(slogan):
+    assert rs.find_vendor([slogan, "1315 MAPLE ST", "(217) 555-0142"]) is None
+
+
 def _receipt_png(lines: list[str]) -> bytes:
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.load_default(size=34)
