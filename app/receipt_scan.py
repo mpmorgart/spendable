@@ -1,7 +1,7 @@
 """Reading a receipt photo on this server: amount, date and store name, for you to check.
 
 The photo is cleaned up with Pillow (turned upright, grey, resized) and read by the
-Tesseract program, run as a separate process with a time and memory limit. Nothing is
+Tesseract program (in each rotation, if the first reading isn't a receipt), run as a separate process with a time and memory limit. Nothing is
 sent anywhere else, and nothing from the photo is stored by the scan itself.
 """
 from __future__ import annotations
@@ -13,11 +13,14 @@ import resource
 import shutil
 import subprocess
 import threading
+import time
 from decimal import Decimal, InvalidOperation
 
 MAX_PIXELS = 40_000_000          # a 48 MP phone photo is downscaled by the browser; refuse bombs
 LONG_SIDE = 2200                 # enough detail for receipt text, quick to read
-TIMEOUT_SECONDS = 25
+TIMEOUT_SECONDS = 25             # for the whole scan, every rotation tried included
+CONFIDENT = 70                   # Tesseract's word confidence (0-100) that counts as a real word
+GOOD_READING = 12                # this many confident words: right way up, no need to try others
 MEMORY_BYTES = 1024 * 1024 * 1024
 _slots = threading.BoundedSemaphore(2)   # at most two scans at once: reading is CPU-heavy
 
@@ -63,25 +66,73 @@ def _limits() -> None:            # runs in the child process before Tesseract s
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
 
 
-def ocr(png: bytes) -> str:
+def _read(png: bytes, deadline: float) -> tuple[str, int]:
+    """Tesseract's text for one image, and how many words it was confident about.
+
+    The confident-word count tells a right-way-up reading (dozens) from a sideways or
+    upside-down one (a handful at most), so it's what picks the right rotation."""
     program = _program()
     if program is None:
         raise ScanError("Receipt reading isn't installed on this server.")
-    if not _slots.acquire(timeout=30):
-        raise ScanError("The server is busy reading other receipts. Try again in a moment.")
+    left = deadline - time.monotonic()
+    if left <= 1:
+        raise ScanError("Reading that photo took too long. Try a closer, flatter photo.")
     try:
         # --psm 4: one column of lines of different sizes, which is how receipts are laid out.
         done = subprocess.run(  # noqa: S603 -- fixed arguments, no shell; the photo goes in on stdin
-            [program, "stdin", "stdout", "--psm", "4", "-l", "eng"], input=png,
-            capture_output=True, timeout=TIMEOUT_SECONDS, preexec_fn=_limits,
+            [program, "stdin", "stdout", "--psm", "4", "-l", "eng", "tsv"], input=png,
+            capture_output=True, timeout=min(TIMEOUT_SECONDS, left), preexec_fn=_limits,
             env={"OMP_THREAD_LIMIT": "1", "PATH": "/usr/bin:/bin:/usr/local/bin"})
     except subprocess.TimeoutExpired as exc:
         raise ScanError("Reading that photo took too long. Try a closer, flatter photo.") from exc
-    finally:
-        _slots.release()
     if done.returncode != 0:
         raise ScanError("That photo couldn't be read. Try taking it again.")
-    return done.stdout.decode("utf-8", errors="replace")
+    lines: dict[tuple[str, str, str], list[str]] = {}
+    confident = 0
+    for row in done.stdout.decode("utf-8", errors="replace").splitlines()[1:]:
+        cols = row.split("\t")
+        if len(cols) != 12 or cols[0] != "5" or not cols[11].strip():     # level 5 = a word
+            continue
+        lines.setdefault((cols[2], cols[3], cols[4]), []).append(cols[11].strip())
+        try:
+            conf = float(cols[10])
+        except ValueError:
+            conf = 0
+        if conf >= CONFIDENT and sum(c.isalnum() for c in cols[11]) >= 3:
+            confident += 1
+    return "\n".join(" ".join(words) for words in lines.values()), confident
+
+
+def _turned(png: bytes, degrees: int) -> bytes:
+    from PIL import Image
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).rotate(degrees, expand=True).save(out, "PNG")
+    return out.getvalue()
+
+
+def ocr(png: bytes) -> str:
+    """The receipt's text, whichever way round it was photographed.
+
+    The photo's rotation tag is already applied, but the text can still be sideways or upside
+    down (the phone held sideways over the receipt, or the receipt lying the other way), and
+    Tesseract can't read it then. So when the first reading doesn't look like a receipt, the
+    other three rotations are tried and the one with the most confident words wins."""
+    if not _slots.acquire(timeout=30):
+        raise ScanError("The server is busy reading other receipts. Try again in a moment.")
+    try:
+        deadline = time.monotonic() + TIMEOUT_SECONDS
+        text, score = _read(png, deadline)
+        if score >= GOOD_READING:
+            return text
+        best = (score, text)
+        for degrees in (90, 270, 180):
+            text, score = _read(_turned(png, degrees), deadline)
+            best = max(best, (score, text), key=lambda b: b[0])
+            if score >= GOOD_READING:
+                break
+        return best[1]
+    finally:
+        _slots.release()
 
 
 # ---------------------------------------------------------------- text → amount, date, store

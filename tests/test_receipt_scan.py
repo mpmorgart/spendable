@@ -114,6 +114,50 @@ def test_scan_endpoint_refuses_bad_input(client):
     assert client.post("/receipts/scan", data={"csrf_token": token}, follow_redirects=False).status_code in (303, 400)
 
 
+def _photo(lines: list[str], turn: int) -> bytes:
+    """A receipt photo whose text is turned `turn` degrees, with no rotation tag to say so:
+    a phone held sideways over the receipt, or a receipt lying sideways or upside down."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.load_default(size=34)
+    img = Image.new("RGB", (760, 70 + 52 * len(lines)), "white")
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(lines):
+        d.text((40, 35 + 52 * i), line, fill="black", font=font)
+    page = Image.new("RGB", (img.width + 400, img.height + 400), (128, 100, 70))   # on a table
+    page.paste(img, (200, 200))
+    buf = io.BytesIO()
+    page.rotate(turn, expand=True).save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
+RECEIPT = ["SUNRISE MARKET", "1200 MAPLE AVE", "12/26/2026 14:32", "Bananas 1.29", "Whole milk 3.79",
+           "Bread 2.99", "SUBTOTAL 8.07", "TAX 0.50", "TOTAL 8.57", "VISA 8.57", "THANK YOU FOR SHOPPING"]
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+@pytest.mark.parametrize("turn", [90, 180, 270])
+def test_scan_reads_a_receipt_that_is_not_upright(turn):
+    r = rs.scan(_photo(RECEIPT, turn), TODAY + dt.timedelta(days=4))
+    assert r == {"amount": Decimal("8.57"), "date": dt.date(2026, 12, 26), "vendor": "Sunrise Market"}
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+def test_upright_receipt_is_read_once(monkeypatch):
+    calls = []
+    real = rs._read
+    monkeypatch.setattr(rs, "_read", lambda png, deadline: calls.append(1) or real(png, deadline))
+    r = rs.scan(_photo(RECEIPT, 0), TODAY + dt.timedelta(days=4))
+    assert r["amount"] == Decimal("8.57") and len(calls) == 1
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+def test_blank_photo_tries_every_way_round_and_finds_nothing():
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (1200, 900), (128, 100, 70)).save(buf, "JPEG")
+    assert rs.scan(buf.getvalue(), TODAY) == {"amount": None, "date": None, "vendor": None}
+
+
 def test_too_many_pixels_refused():
     from PIL import Image
     buf = io.BytesIO()
